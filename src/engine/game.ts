@@ -58,6 +58,11 @@ export interface GameState {
   rng: number;
   deck: number[];
   hands: [number[], number[]];
+  /**
+   * Cards each player is known by both sides to hold: ones an Undertow
+   * pulled back from the board. Hidden-information reasoning (the AI) may use these.
+   */
+  revealed: [number[], number[]];
   shrines: Shrine[];
   /** Shrine the tide will flip next, or null once every shrine is sealed. */
   tideMarker: number | null;
@@ -124,6 +129,7 @@ export function newGame(opts: { seed?: number; starter?: PlayerId; rules?: Parti
     rng: Math.floor(rand() * 2 ** 32),
     deck,
     hands,
+    revealed: [[], []],
     shrines: phases.map((phase) => ({
       phase,
       anchored: false,
@@ -223,6 +229,7 @@ export function applyMove(prev: GameState, move: Move): GameState {
       throw new Error(`Illegal move: ${JSON.stringify(move)}`);
     }
     s.hands[p].splice(handIdx, 1);
+    s.revealed[p] = s.revealed[p].filter((id) => id !== move.cardId);
     sh.sides[p].push(move.cardId);
     if (sh.sides[p].length === s.rules.slots) sh.filledAt[p] = s.turn;
     s.events.push({ type: 'play', player: p, cardId: move.cardId, shrine: move.shrine });
@@ -279,6 +286,7 @@ function resolveAbility(s: GameState, p: PlayerId, cardId: number, shrine: numbe
       if (victim !== undefined) {
         sh.filledAt[o] = null;
         s.hands[o].push(victim);
+        s.revealed[o].push(victim);
         s.events.push({ type: 'undertow', shrine, player: o, cardId: victim });
       }
       break;

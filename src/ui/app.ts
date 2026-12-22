@@ -122,6 +122,8 @@ let hoverShrine: number | null = null;
 let handoff = false;
 let busy = false;
 let log: string[] = [];
+/** Log lines for a move whose effects are still animating; shown once they land. */
+let pendingLog: string[] = [];
 let lastPlayed: number | null = null;
 let timers: number[] = [];
 let voyageSel = 0;
@@ -221,7 +223,7 @@ interface StartOpts {
 }
 
 function startGame(m: Mode, opts: StartOpts = {}) {
-  forfeitSavedDuel();
+  forfeitSavedGame();
   abandon();
   mode = m;
   spirit = opts.spirit ?? ORACLE;
@@ -239,18 +241,37 @@ function startGame(m: Mode, opts: StartOpts = {}) {
   afterChange(0);
 }
 
-/** Abandoning a quick duel you've started counts as a loss, so it can't be dodged. */
+/**
+ * Abandoning a quick duel you've started counts as a loss, so it can't be
+ * dodged. So does abandoning a Daily Tide whose result isn't in yet:
+ * otherwise you could peek at the day's deal and restart it.
+ */
 function forfeits(saved: SavedGame): boolean {
-  return saved.mode === 'duel' && saved.game.turn >= 2;
+  if (saved.game.turn < 2) return false;
+  if (saved.mode === 'duel') return true;
+  return saved.mode === 'daily' && !!saved.day && !daily[saved.day];
 }
 
-function forfeitSavedDuel() {
+function forfeitSavedGame() {
   const saved = loadRaw<SavedGame>(SAVE_KEY);
   if (!validSave(saved) || !forfeits(saved)) return;
-  const d: Difficulty = saved.difficulty === 'novice' ? 'novice' : 'oracle';
-  record[d][1]++;
-  save(RECORD_KEY, record);
+  if (saved.mode === 'daily' && saved.day) {
+    daily[saved.day] = { verdict: 'lost', share: shareText(saved.game, saved.day, 0, true) };
+    save(DAILY_KEY, daily);
+  } else {
+    const d: Difficulty = saved.difficulty === 'novice' ? 'novice' : 'oracle';
+    record[d][1]++;
+    save(RECORD_KEY, record);
+  }
   remove(SAVE_KEY);
+}
+
+/** Today's Daily Tide, resumed if it's already under way (restarting it would reshuffle nothing but your memory). */
+function startDaily() {
+  const today = new Date();
+  const saved = loadRaw<SavedGame>(SAVE_KEY);
+  if (validSave(saved) && saved.mode === 'daily' && saved.day === dayKey(today)) return resumeGame();
+  startGame('daily', { seed: dailySeed(today), day: dayKey(today), difficulty: 'oracle' });
 }
 
 /** A save we can trust: right shape, unfinished, from this version. */
@@ -282,6 +303,7 @@ function resumeGame() {
   day = saved.day;
   game = saved.game;
   game.rng ??= Math.floor(Math.random() * 2 ** 32); // saves from before fog had randomness
+  game.revealed ??= [[], []]; // saves from before the AI remembered Undertowed cards
   log = saved.log;
   handoff = mode === 'hotseat';
   seat = game.current;
@@ -291,6 +313,9 @@ function resumeGame() {
 
 /** Stop everything belonging to the current game (timers, animations, drags). */
 function abandon() {
+  // Effects still animating did happen: keep their log lines for the save.
+  log.push(...pendingLog);
+  pendingLog = [];
   gen++;
   clearTimers();
   cancelDrag();
@@ -317,7 +342,7 @@ function enterGame() {
 function persist() {
   if (!game) return;
   if (game.over) remove(SAVE_KEY);
-  else save(SAVE_KEY, { game, mode, spiritId: spirit.id, difficulty, day, log } satisfies SavedGame);
+  else save(SAVE_KEY, { game, mode, spiritId: spirit.id, difficulty, day, log: [...log, ...pendingLog] } satisfies SavedGame);
 }
 
 function commit(move: Move, from?: DOMRect) {
@@ -341,6 +366,7 @@ function commit(move: Move, from?: DOMRect) {
   lastPlayed = move.type === 'play' ? move.cardId : null;
   const lines = events.map(describe).filter(Boolean) as string[];
   log.push(...lines.slice(0, 1));
+  pendingLog = lines.slice(1);
   if (move.type === 'play') sfx.play();
 
   const motion = !reducedMotion();
@@ -359,9 +385,12 @@ function commit(move: Move, from?: DOMRect) {
   later(() => {
     stage = null;
     busy = false;
-    log.push(...lines.slice(1));
+    log.push(...pendingLog);
+    pendingLog = [];
     persist();
-    if (mode === 'hotseat' && !game!.over) handoff = true;
+    // Hand the device over only when the other player has a move to make;
+    // a forced pass happens on its own without a pointless hand-off screen.
+    if (mode === 'hotseat' && !game!.over && game!.current !== seat && canPlay(game!)) handoff = true;
     render();
     revealEvents(events, mover);
     if (game!.over) finishGame();
@@ -444,6 +473,9 @@ function afterChange(delay: number) {
  * Save the result the moment the game ends, before any animation, so that
  * leaving or reloading during the reveal can't lose a win (or dodge a loss).
  */
+/** Whether the game just finished was the first Daily Tide of its day (the one that counts). */
+let dailyCounted = false;
+
 function recordResult(g: GameState) {
   if (!isAI()) return;
   const w = g.winner;
@@ -455,9 +487,11 @@ function recordResult(g: GameState) {
     voyage.beaten.push(spirit.id);
     save(VOYAGE_KEY, voyage);
   }
+  dailyCounted = false;
   if (mode === 'daily' && day && !daily[day]) {
     daily[day] = { verdict: w === 0 ? 'won' : w === 1 ? 'lost' : 'drew', share: shareText(g, day, 0) };
     save(DAILY_KEY, daily);
+    dailyCounted = true;
   }
 }
 
@@ -493,11 +527,14 @@ function finishGame() {
       voyageSel = Math.min(next, SPIRITS.length - 1);
     }
     if (mode === 'daily' && day) {
-      const share = shareText(g, day, 0);
+      // Only the day's first result counts, so a replay shares that one.
+      const share = dailyCounted ? shareText(g, day, 0) : (daily[day]?.share ?? shareText(g, day, 0));
       $('btn-share').hidden = false;
       $('btn-share').dataset.share = share;
-      $('btn-share').textContent = 'Copy result';
-      $('end-record').textContent = 'A new Daily Tide starts tomorrow (UTC).';
+      $('btn-share').textContent = dailyCounted ? 'Copy result' : "Copy today's result";
+      $('end-record').textContent = dailyCounted
+        ? 'A new Daily Tide starts tomorrow (UTC).'
+        : `Replays don't change today's result: you ${daily[day]?.verdict ?? 'played'}.`;
     }
   } else {
     title = w === null ? 'A draw' : `Player ${w + 1} wins`;
@@ -552,7 +589,12 @@ function renderTitle() {
   $('btn-resume').hidden = !resumable;
   const note = $('resume-note');
   note.hidden = !(resumable && forfeits(saved));
-  note.textContent = 'You have a quick duel in progress. Starting any new game counts it as a loss.';
+  if (resumable) {
+    note.textContent =
+      saved.mode === 'daily'
+        ? 'You have a Daily Tide in progress. Starting any other game counts it as a loss.'
+        : 'You have a quick duel in progress. Starting any new game counts it as a loss.';
+  }
   document.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((b) => {
     const on = b.dataset.diff === settings.difficulty;
     b.classList.toggle('on', on);
@@ -731,8 +773,8 @@ function render() {
   let status: string;
   if (g.over) status = 'Game over';
   else if (handoff) status = `${who(g.current)}, get ready`;
-  else if (isAI() && g.current === 1) status = `${spirit.name} is thinking…`;
   else if (!canPlay(g)) status = `${who(g.current)} ${verb(g.current, 'have', 'has')} no move`;
+  else if (isAI() && g.current === 1) status = `${spirit.name} is thinking…`;
   else if (busy) status = '…';
   else status = isAI() ? 'Your move' : `${who(g.current)}, your move`;
   ui.status.textContent = status;
@@ -1160,10 +1202,7 @@ export function initApp() {
   $('btn-resume').addEventListener('click', resumeGame);
   $('btn-voyage').addEventListener('click', () => showScreen('voyage'));
   $('btn-voyage-back').addEventListener('click', () => showScreen('title'));
-  $('btn-daily').addEventListener('click', () => {
-    const today = new Date();
-    startGame('daily', { seed: dailySeed(today), day: dayKey(today), difficulty: 'oracle' });
-  });
+  $('btn-daily').addEventListener('click', startDaily);
   document.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((b) =>
     b.addEventListener('click', () => {
       settings = { ...settings, difficulty: b.dataset.diff as Difficulty };
@@ -1199,10 +1238,8 @@ export function initApp() {
   });
   $('btn-again').addEventListener('click', () => {
     if (mode === 'voyage') startGame('voyage', { spirit });
-    else if (mode === 'daily') {
-      const today = new Date();
-      startGame('daily', { seed: dailySeed(today), day: dayKey(today), difficulty: 'oracle' });
-    } else startGame(mode, { difficulty: mode === 'duel' ? settings.difficulty : undefined });
+    else if (mode === 'daily') startDaily();
+    else startGame(mode, { difficulty: mode === 'duel' ? settings.difficulty : undefined });
   });
   $('btn-next').addEventListener('click', () => leaveGame('voyage'));
   $('btn-share').addEventListener('click', (e) => void copyShare(e.currentTarget as HTMLElement));

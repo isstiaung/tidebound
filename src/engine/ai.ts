@@ -42,7 +42,7 @@ export function evaluate(s: GameState, me: PlayerId): number {
     let pFlip = 0;
     if (!sh.anchored) {
       const turnsLeft = open * 1.4;
-      let k = turnsLeft / (3 * s.rules.tideEvery); // tide cycles 3 shrines // tide every 2 turns, cycling 3 shrines
+      let k = turnsLeft / (3 * s.rules.tideEvery); // the tide cycles through 3 shrines
       // Under fog nobody knows where the tide is, so the marker isn't used.
       if (s.tideMarker === i && !s.rules.fog) k += open <= 1 ? 0.25 : 0.6;
       pFlip = (1 - Math.exp(-2 * k)) / 2;
@@ -66,16 +66,20 @@ export function evaluate(s: GameState, me: PlayerId): number {
 /**
  * Replace hidden information (opponent's hand, deck order and, under fog,
  * the tide's position and path) with one random guess consistent with what
- * `me` can see.
+ * `me` can see. Cards an Undertow sent back to the opponent's hand were seen
+ * by everyone, so they stay in that hand.
  */
 export function determinize(s: GameState, me: PlayerId, rand: () => number): GameState {
   const op = other(me);
-  const unseen = shuffle([...s.hands[op], ...s.deck], rand);
-  const handSize = s.hands[op].length;
+  const known = (s.revealed?.[op] ?? []).filter((id) => s.hands[op].includes(id));
+  // Sorted first, so the guess can't depend on the real (hidden) order.
+  const pool = [...s.hands[op].filter((id) => !known.includes(id)), ...s.deck].sort((a, b) => a - b);
+  const unseen = shuffle(pool, rand);
+  const guessed = s.hands[op].length - known.length;
   const hands: [number[], number[]] = [[], []];
   hands[me] = s.hands[me].slice();
-  hands[op] = unseen.slice(0, handSize);
-  const world: GameState = { ...s, hands, deck: unseen.slice(handSize) };
+  hands[op] = [...known, ...unseen.slice(0, guessed)];
+  const world: GameState = { ...s, hands, deck: unseen.slice(guessed) };
   if (s.rules.fog && s.tideMarker !== null) {
     const open = s.shrines.map((sh, i) => (sh.sealed ? -1 : i)).filter((i) => i >= 0);
     world.tideMarker = open[Math.floor(rand() * open.length)];

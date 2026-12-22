@@ -23,11 +23,14 @@ export function seedFrom(text: string): number {
 
 export const dailySeed = (d: Date) => seedFrom(`tidebound:${dayKey(d)}`);
 
-/** Spoiler-free result to paste anywhere: one sky and one verdict per shrine. */
-export function shareText(g: GameState, day: string, you: PlayerId = 0): string {
+/**
+ * Spoiler-free result to paste anywhere: one sky and one verdict per shrine.
+ * `forfeit` marks a game left unfinished, which counts as a loss.
+ */
+export function shareText(g: GameState, day: string, you: PlayerId = 0, forfeit = false): string {
   const won = g.shrines.filter((sh) => sh.sealed?.winner === you).length;
   const lost = g.shrines.filter((sh) => sh.sealed && sh.sealed.winner !== null && sh.sealed.winner !== you).length;
-  const verdict = g.winner === you ? 'Won' : g.winner === null ? 'Drew' : 'Lost';
+  const verdict = forfeit ? 'Lost (left early)' : g.winner === you ? 'Won' : g.winner === null ? 'Drew' : 'Lost';
   const row = g.shrines
     .map((sh) => {
       const sky = (sh.sealed?.phase ?? sh.phase) === 'sun' ? '☀️' : '🌙';
