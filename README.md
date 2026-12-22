@@ -99,6 +99,7 @@ src/engine/game.ts    pure, deterministic rules engine (seeded shuffles)
 src/engine/ai.ts      the Oracle: heuristic evaluation + sampled 2-ply search
 src/engine/ai.worker.ts  runs the AI off the main thread (ui/aiClient.ts falls back if workers fail)
 src/ui/app.ts         game flow, rendering, drag and drop, staged animations
+src/ui/cardTip.ts     card tooltips
 src/ui/spirits.ts     the Voyage's five spirits: rules, sigils and lines
 src/ui/meta.ts        Daily Tide seeding, share text, Voyage progress (pure)
 src/ui/fx.ts          starfield, particles, tide sweeps, card flights
@@ -108,11 +109,11 @@ public/               icon, web manifest, service worker
 
 ## Contributing
 
-Bug reports, balance ideas, new spirits and code are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, balance ideas, new spirits and code are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Credits
 
-- Typefaces: [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) by Igino Marini and [Outfit](https://github.com/Outfitio/Outfit-Fonts) by the Outfit Project Authors, both under the [SIL Open Font License 1.1](https://openfontlicense.org), bundled via [Fontsource](https://fontsource.org).
+- Typefaces: [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) by Igino Marini and [Outfit](https://github.com/Outfitio/Outfit-Fonts) by the Outfit Project Authors, both under the [SIL Open Font License 1.1](https://openfontlicense.org), bundled via [Fontsource](https://fontsource.org). The build publishes their license texts in `licenses/`.
 - Everything else (cards, sigils, sounds and code) is original to this project.
 
 ## License
