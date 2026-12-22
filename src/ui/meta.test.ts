@@ -51,6 +51,16 @@ describe('daily tide', () => {
   });
 });
 
+describe('spirit introductions', () => {
+  it('explains every spirit that changes a rule, and only those', () => {
+    for (const s of [...SPIRITS, ORACLE]) {
+      const changes = Object.keys(s.rules).length > 0;
+      expect(s.tip !== '', s.name).toBe(changes);
+      if (changes) expect(s.twist, s.name).not.toBe('');
+    }
+  });
+});
+
 describe('card introductions', () => {
   const of = (ability: string) => CARDS.filter((c) => c.ability === ability).map((c) => c.id);
 

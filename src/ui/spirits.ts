@@ -14,6 +14,8 @@ export interface Spirit {
   rules: Partial<Rules>;
   /** The rule twist, in plain words. Empty for none. */
   twist: string;
+  /** How to play around the twist. Empty when the rules don't change. */
+  tip: string;
   greeting: string;
   /** Accent color for the sigil and speech. */
   hue: string;
@@ -32,6 +34,7 @@ export const ORACLE: Spirit = {
   difficulty: 'oracle',
   rules: {},
   twist: '',
+  tip: '',
   greeting: '',
   hue: '#ee6c8a',
   sigil: sig('<circle cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="7"/><path d="M12 32h6M46 32h6M32 12v6M32 46v6"/>'),
@@ -55,6 +58,7 @@ export const SPIRITS: Spirit[] = [
     difficulty: 'novice',
     rules: {},
     twist: 'No rule changes. A good place to learn.',
+    tip: '',
     greeting: 'Every crossing starts with a coin. Yours is a card. Sit, and learn the tide.',
     hue: '#e6c27a',
     sigil: sig('<path d="M10 40h44l-6 10H16z"/><path d="M32 40V12M32 14l14 18H32"/><circle cx="20" cy="22" r="5"/>'),
@@ -76,6 +80,7 @@ export const SPIRITS: Spirit[] = [
     difficulty: 'novice',
     rules: { tideEvery: 1 },
     twist: 'The tide flips a shrine after every move, instead of after every two.',
+    tip: "Skies change twice as often, so don't count on this one lasting. Anchors and evenly balanced cards help.",
     greeting: 'Wind! Rain! Waves on waves! Keep up, keep up!',
     hue: '#8fd3f4',
     sigil: sig('<path d="M8 30c8-10 16-10 24 0 8-10 16-10 24 0"/><path d="M32 30v8M24 46l-4 8M34 46l-4 8M44 46l-4 8"/>'),
@@ -97,6 +102,7 @@ export const SPIRITS: Spirit[] = [
     difficulty: 'oracle',
     rules: { slots: 3 },
     twist: 'Each side of a shrine holds three cards instead of four, so shrines fill fast.',
+    tip: "There's less time to recover from a weak card, so make each one count.",
     greeting: 'We sing the shallow songs. Short verses. Sudden endings.',
     hue: '#7fe0c4',
     sigil: sig('<path d="M20 18v24M32 12v30M44 18v24"/><path d="M14 48c6-4 12-4 18 0s12 4 18 0"/><circle cx="20" cy="16" r="2"/><circle cx="32" cy="10" r="2"/><circle cx="44" cy="16" r="2"/>'),
@@ -118,6 +124,7 @@ export const SPIRITS: Spirit[] = [
     difficulty: 'oracle',
     rules: { extras: [...reserve('eclipse', 3), ...reserve('tidecall', 1)], fog: true },
     twist: 'The deck has three extra Eclipses and a Tidecaller. Fog hides the tide, which moves between shrines at random.',
+    tip: "You can't plan around the tide, but neither can the Moth. Twilight is safe under any sky.",
     greeting: 'Sun or moon, it is all the same to me. I eat them both.',
     hue: '#c6a7ff',
     sigil: sig('<path d="M32 20v28"/><path d="M32 24c-6-12-22-14-22-2s12 12 22 6M32 24c6-12 22-14 22-2s-12 12-22 6"/><path d="M32 34c-4 6-14 10-14 16M32 34c4 6 14 10 14 16"/><circle cx="32" cy="18" r="3"/>'),
@@ -139,6 +146,7 @@ export const SPIRITS: Spirit[] = [
     difficulty: 'oracle',
     rules: { extras: reserve('undertow', 2), bonus: [0, 1] },
     twist: 'The deck has two extra Undertows, and the Leviathan holds one more card than you.',
+    tip: "Your strong cards may be sent back to your hand, so don't play your best one too early.",
     greeting: 'You crossed my sea. Now cross me.',
     hue: '#5fc9b5',
     sigil: sig('<path d="M6 40c6-6 12-6 18 0s12 6 18 0 10-8 16-4"/><path d="M14 34c4-14 20-22 34-14 4 2 6 6 6 10"/><circle cx="44" cy="24" r="2"/><path d="M20 30l-6-6M26 26l-4-8"/>'),

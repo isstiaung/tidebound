@@ -1728,6 +1728,77 @@ button {
   margin: 0 0 6px;
 }
 
+/* the opponent's name; in the Voyage it opens the round's rule */
+.who {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.who:not(:disabled) {
+  cursor: pointer;
+}
+/* a finger-sized target around a small row */
+.who:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  inset: -9px -8px;
+}
+.who:hover:not(:disabled) .player-name {
+  color: var(--parch);
+}
+.who-info {
+  display: inline-flex;
+  color: var(--sun);
+  font-size: 17px;
+}
+.panel .spirit-round {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.panel .spirit-rule {
+  margin: 0 0 10px;
+  color: var(--pearl);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.panel .spirit-tip {
+  margin: 0;
+  color: #b7c4dc;
+}
+.rules-round {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid rgba(244, 185, 66, 0.4);
+  border-radius: 12px;
+  background: rgba(244, 185, 66, 0.07);
+}
+.panel .rules-round h3 {
+  margin: 0 0 2px;
+}
+.rules-round p {
+  margin: 0;
+}
+@media (max-height: 520px) {
+  .panel-spirit {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .panel-spirit .end-sigil {
+    display: none;
+  }
+  .panel-spirit .panel-actions {
+    margin-top: 14px;
+  }
+}
+
 /* ---------------------------------------------------------------- sweeps */
 
 .shrine {

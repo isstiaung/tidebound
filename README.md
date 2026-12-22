@@ -21,7 +21,7 @@ Every card has a **sun number** and a **moon number**. Which one counts depends 
   - **The Eclipse Moth:** extra Eclipses, and fog hides the tide, which moves at random.
   - **The Leviathan:** extra Undertows, and it holds one more card than you.
 
-  Each spirit has its own personality, and your progress is saved.
+  Each spirit has its own personality, and your progress is saved. The first time you face one that changes the rules, the game explains how. Tap its name to see that again.
 - **Daily Tide.** The same deal for everyone, new every day (UTC), against the Oracle on Hard. Copy a spoiler-free result to share. Only your first game of the day counts: leaving it unfinished counts as a loss, and replays don't change it.
 - **Quick duel.** One game against the Oracle, on Easy or Hard. Starting a new game while a duel is in progress counts that duel as a loss.
 - **Two players.** Pass one device back and forth. Each hand stays hidden between turns.

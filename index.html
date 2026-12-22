@@ -146,8 +146,11 @@
 
         <div class="table">
           <div class="player-row top" id="row-top">
-            <span class="sigil" id="sigil-top" aria-hidden="true"></span>
-            <span class="player-name" id="name-top"></span>
+            <button class="who" id="btn-spirit" disabled>
+              <span class="sigil" id="sigil-top" aria-hidden="true"></span>
+              <span class="player-name" id="name-top"></span>
+              <span class="who-info" id="spirit-info" aria-hidden="true" hidden></span>
+            </button>
             <span class="pips" id="pips-top"></span>
             <p class="quip" id="quip" hidden></p>
             <div class="opp-hand" id="opp-hand"></div>
@@ -218,10 +221,27 @@
         </div>
       </div>
 
+      <div class="overlay" id="spirit" hidden>
+        <div class="panel panel-center panel-spirit" role="dialog" aria-modal="true" aria-labelledby="spirit-heading">
+          <div class="end-sigil" id="spirit-sigil" aria-hidden="true"></div>
+          <p class="spirit-round" id="spirit-round"></p>
+          <h2 id="spirit-heading"></h2>
+          <p class="spirit-rule" id="spirit-rule"></p>
+          <p class="spirit-tip" id="spirit-tip"></p>
+          <div class="panel-actions">
+            <button class="btn btn-primary" id="btn-spirit-ok"></button>
+          </div>
+        </div>
+      </div>
+
       <div class="overlay" id="rules" hidden>
         <div class="panel panel-rules" role="dialog" aria-modal="true" aria-labelledby="rules-heading">
           <button class="icon-btn panel-close" id="btn-rules-close" aria-label="Close"></button>
           <h2 id="rules-heading">How to play</h2>
+          <div class="rules-round" id="rules-round" hidden>
+            <h3 id="rules-round-title"></h3>
+            <p id="rules-round-text"></p>
+          </div>
           <ol class="rules-steps">
             <li>
               <strong>Two numbers, one counts.</strong> Every card has a sun number (top) and a moon number (bottom). In a
