@@ -94,7 +94,7 @@
               <li>
                 <button class="mode" id="btn-daily">
                   <span class="mode-name">Daily Tide</span>
-                  <span class="mode-desc" id="daily-desc">The same deal for everyone, new every day (UTC).</span>
+                  <span class="mode-desc" id="daily-desc">One deal a day, the same for everyone. Your first game counts.</span>
                 </button>
               </li>
               <li class="mode mode-duel">
@@ -164,6 +164,13 @@
 
           <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
           <p class="detail" id="detail"></p>
+
+          <!-- Takes the hand's place while looking over a finished board -->
+          <div class="over-bar" id="over-bar" role="group" aria-label="Game over" hidden>
+            <p id="over-title"></p>
+            <button class="btn btn-primary" id="btn-over-next"></button>
+            <button class="btn" id="btn-over-result">Back to result</button>
+          </div>
         </div>
 
         <aside class="chronicle" aria-label="Game log">
@@ -174,15 +181,16 @@
 
       <!-- Overlays -->
       <div class="overlay" id="handoff" hidden>
-        <div class="panel panel-center">
+        <div class="panel panel-center" role="dialog" aria-modal="true" aria-labelledby="handoff-title">
           <h2 id="handoff-title"></h2>
+          <p class="handoff-recap" id="handoff-recap" hidden></p>
           <p>Pass the device over. Your hand stays hidden until you're ready.</p>
           <button class="btn btn-primary" id="btn-reveal">Show my hand</button>
         </div>
       </div>
 
       <div class="overlay" id="endgame" hidden>
-        <div class="panel panel-center">
+        <div class="panel panel-center" role="dialog" aria-modal="true" aria-labelledby="end-title">
           <div class="end-sigil" id="end-sigil" aria-hidden="true"></div>
           <h2 id="end-title"></h2>
           <p class="end-quote" id="end-quote"></p>
@@ -190,10 +198,22 @@
           <p class="record" id="end-record"></p>
           <div class="panel-actions">
             <button class="btn btn-primary" id="btn-next" hidden>Next spirit</button>
-            <button class="btn btn-primary" id="btn-share" hidden>Copy result</button>
-            <button class="btn" id="btn-again">Play again</button>
+            <button class="btn" id="btn-again">New game</button>
+            <button class="btn" id="btn-share" hidden>Copy result</button>
             <button class="btn" id="btn-board">See the board</button>
-            <button class="btn btn-quiet" id="btn-title">Title screen</button>
+            <button class="btn btn-quiet" id="btn-title">Choose another mode</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="intro" hidden>
+        <div class="panel panel-intro" role="dialog" aria-modal="true" aria-labelledby="intro-heading">
+          <h2 id="intro-heading"></h2>
+          <p class="intro-lede" id="intro-lede"></p>
+          <ul class="intro-list" id="intro-list"></ul>
+          <div class="panel-actions">
+            <button class="btn btn-primary" id="btn-intro-ok">Got it</button>
+            <button class="btn btn-quiet" id="btn-intro-skip">Don't introduce any more cards</button>
           </div>
         </div>
       </div>
@@ -229,6 +249,7 @@
             Whoever goes first gets an extra card, because going second is an advantage.
           </p>
           <h3>Special cards</h3>
+          <p class="rules-note rules-tip">During a game, hover over a special card or tap it to see what it does.</p>
           <dl class="rules-abilities" id="rules-abilities"></dl>
           <h3>Keyboard</h3>
           <p class="rules-note">Number keys pick a card from your hand. Q, W and E play it to the left, middle or right shrine. Esc cancels.</p>

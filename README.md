@@ -49,11 +49,13 @@ A plain card's two numbers always add up to 10, so a card that's strong under th
 | Eclipse | Flips this shrine's sky. |
 | Tidecaller | Makes the tide flip its next shrine right now. |
 | Anchor | Locks this shrine's sky for the rest of the game. |
-| Undertow | Returns your opponent's last card in this shrine to their hand (unless it's an Undertow). |
+| Undertow | Returns the last card your opponent played in this shrine to their hand, unless it's an Undertow. |
 | Twilight | Always counts its higher number. |
 | Lantern | Your other cards in this shrine get +1. |
 | Echo | Counts the same as your opponent's best card in this shrine. |
 | Drift | Draw an extra card. |
+
+The first time each special card turns up, the game explains it. After that, hover over it or tap it to see what it does.
 
 Whoever goes first gets an extra card, because going second is an advantage.
 

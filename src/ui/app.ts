@@ -1,12 +1,12 @@
 import type { Difficulty } from '../engine/ai';
-import { ABILITY_TEXT, BASE_DECK, card, CARDS, type Ability, type Phase } from '../engine/cards';
+import { ABILITY_TEXT, ABILITY_TIP, BASE_DECK, card, CARDS, type Ability, type Phase } from '../engine/cards';
 import {
   applyMove,
   canPlay,
-  flipPhase,
   legalMoves,
   newGame,
   other,
+  previewTotals,
   shrinesWon,
   shrineTotals,
   sideValues,
@@ -18,10 +18,11 @@ import {
   type PlayerId,
 } from '../engine/game';
 import { thinkMove } from './aiClient';
+import { hideTip, pruneTip, showTip, tipCard } from './cardTip';
 import { createCard, createCardBack, orientCard } from './cardView';
 import { burstAt, flyFrom, initParticles, reducedMotion, shower, startStarfield, sweep } from './fx';
 import { ABILITY_ICON, ICON } from './icons';
-import { dailySeed, dayKey, isUnlocked, nextSpirit, shareText } from './meta';
+import { dailySeed, dayKey, dayName, isUnlocked, nextSpirit, shareText, unseenAbilities } from './meta';
 import { setAmbience, setMuted, sfx } from './sound';
 import { ORACLE, pick, SPIRITS, spiritById, type QuipKind, type Spirit } from './spirits';
 import { load, loadRaw, remove, save } from './storage';
@@ -58,6 +59,7 @@ const SETTINGS_KEY = 'tidebound:settings';
 const RECORD_KEY = 'tidebound:record';
 const VOYAGE_KEY = 'tidebound:voyage';
 const DAILY_KEY = 'tidebound:daily';
+const SEEN_KEY = 'tidebound:seen';
 const AI_DELAY = 900;
 const FLY_MS = 460;
 const SETTLE_MS = 380;
@@ -88,6 +90,7 @@ const ui = {
   handoff: $('handoff'),
   endgame: $('endgame'),
   rules: $('rules'),
+  intro: $('intro'),
 };
 
 // ---------------------------------------------------------------------------
@@ -99,17 +102,23 @@ let settings: Settings = load<Settings>(SETTINGS_KEY, { difficulty: 'oracle', mu
 if (settings.difficulty !== 'novice' && settings.difficulty !== 'oracle') settings.difficulty = 'oracle';
 settings.muted = settings.muted === true;
 settings.ambience = settings.ambience !== false;
-const storedRecord = load<WinRecord>(RECORD_KEY, { novice: [0, 0], oracle: [0, 0] });
-const record: WinRecord = {
-  novice: isPair(storedRecord.novice) ? storedRecord.novice : [0, 0],
-  oracle: isPair(storedRecord.oracle) ? storedRecord.oracle : [0, 0],
-};
-const storedVoyage = load<VoyageProgress>(VOYAGE_KEY, { beaten: [] });
-const voyage: VoyageProgress = {
-  beaten: Array.isArray(storedVoyage.beaten) ? storedVoyage.beaten.filter((x) => typeof x === 'string') : [],
-};
-const storedDaily = loadRaw<Record<string, DailyResult>>(DAILY_KEY);
-const daily: Record<string, DailyResult> = storedDaily && typeof storedDaily === 'object' && !Array.isArray(storedDaily) ? storedDaily : {};
+let record: WinRecord;
+let voyage: VoyageProgress;
+let daily: Record<string, DailyResult>;
+/** Special cards this player has been introduced to. */
+let seen: Set<string>;
+
+function loadProgress() {
+  const r = load<WinRecord>(RECORD_KEY, { novice: [0, 0], oracle: [0, 0] });
+  record = { novice: isPair(r.novice) ? r.novice : [0, 0], oracle: isPair(r.oracle) ? r.oracle : [0, 0] };
+  const v = load<VoyageProgress>(VOYAGE_KEY, { beaten: [] });
+  voyage = { beaten: Array.isArray(v.beaten) ? v.beaten.filter((x) => typeof x === 'string') : [] };
+  const d = loadRaw<Record<string, DailyResult>>(DAILY_KEY);
+  daily = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+  const s = loadRaw<string[]>(SEEN_KEY);
+  seen = new Set(Array.isArray(s) ? s : []);
+}
+loadProgress();
 setMuted(settings.muted);
 
 let game: GameState | null = null;
@@ -125,6 +134,8 @@ let log: string[] = [];
 /** Log lines for a move whose effects are still animating; shown once they land. */
 let pendingLog: string[] = [];
 let lastPlayed: number | null = null;
+/** The last move in words, for the hand-off screen. */
+let lastMove: string[] = [];
 let timers: number[] = [];
 let voyageSel = 0;
 /** Generation counter so callbacks from an abandoned game do nothing. */
@@ -134,7 +145,7 @@ let gen = 0;
  * While a move's consequences play out, the board shows the sky as it was
  * before the move, and new seals stay hidden. Then everything turns at once.
  */
-let stage: { phases: Phase[]; hiddenSeals: Set<number> } | null = null;
+let stage: { before: GameState; hiddenSeals: Set<number> } | null = null;
 /** A card in flight from a hand to the board. */
 let flight: { id: number; from: DOMRect } | null = null;
 const flying = new Set<number>();
@@ -188,7 +199,8 @@ function describe(e: GameEvent): string | null {
       return `Tidecaller flips ${shrineRef(e.shrine)} to ${sky}.`;
     }
     case 'held':
-      return `${shrineName(e.shrine)} is anchored, so the tide passes it by.`;
+      if (e.cause === 'tide') return `${shrineName(e.shrine)} is anchored, so the tide passes it by.`;
+      return `${shrineName(e.shrine)} is anchored, so ${e.cause === 'eclipse' ? 'Eclipse' : 'Tidecaller'} can't flip it.`;
     case 'anchor':
       return `${shrineName(e.shrine)} is anchored. Its sky is locked.`;
     case 'undertow':
@@ -198,7 +210,7 @@ function describe(e: GameEvent): string | null {
     case 'seal': {
       const [a, b] = e.seal.totals;
       const w = e.seal.winner;
-      if (w === null) return `${shrineName(e.shrine)} is full at ${a} to ${b}. Nobody takes it.`;
+      if (w === null) return `${shrineName(e.shrine)} is tied at ${a} to ${b}. Nobody takes it.`;
       // Winner's total first, so the line reads the same for every player.
       const score = w === 0 ? `${a} to ${b}` : `${b} to ${a}`;
       if (a === b) {
@@ -266,7 +278,7 @@ function forfeitSavedGame() {
   remove(SAVE_KEY);
 }
 
-/** Today's Daily Tide, resumed if it's already under way (restarting it would reshuffle nothing but your memory). */
+/** Today's Daily Tide, resumed if it's already under way: a restart would deal the same cards again. */
 function startDaily() {
   const today = new Date();
   const saved = loadRaw<SavedGame>(SAVE_KEY);
@@ -283,11 +295,16 @@ function validSave(saved: SavedGame | null): saved is SavedGame {
     !g.over &&
     !!g.rules &&
     typeof g.rules.tideEvery === 'number' &&
+    typeof g.rules.slots === 'number' &&
+    Array.isArray(g.deck) &&
     typeof g.turn === 'number' &&
     typeof g.passes === 'number' &&
     Array.isArray(g.shrines) &&
     g.shrines.length === SHRINE_NAMES.length &&
+    g.shrines.every((sh) => Array.isArray(sh?.sides) && sh.sides.length === 2 && sh.sides.every(Array.isArray)) &&
     Array.isArray(g.hands) &&
+    g.hands.length === 2 &&
+    g.hands.every(Array.isArray) &&
     Array.isArray(saved!.log) &&
     ['duel', 'voyage', 'daily', 'hotseat'].includes(saved!.mode)
   );
@@ -321,6 +338,9 @@ function abandon() {
   cancelDrag();
   toastEl()?.classList.remove('show');
   ui.quip.hidden = true;
+  hideTip();
+  setOverlay(ui.intro, false);
+  lastMove = [];
   selected = null;
   hoverShrine = null;
   busy = false;
@@ -332,7 +352,10 @@ function abandon() {
 
 function enterGame() {
   showScreen('game');
-  ui.endgame.hidden = true;
+  setOverlay(ui.endgame, false);
+  $('over-bar').hidden = true;
+  ui.hand.hidden = false;
+  ui.detail.hidden = false;
   ui.quip.hidden = true;
   buildShrines();
   render();
@@ -348,7 +371,7 @@ function persist() {
 function commit(move: Move, from?: DOMRect) {
   if (!game || game.over) return;
   const mover = game.current;
-  const prevPhases = game.shrines.map((sh) => sh.phase);
+  const before = game;
   const prevSealed = game.shrines.map((sh) => !!sh.sealed);
 
   // Where the card starts its flight: the given rect, the hand card, or the
@@ -367,13 +390,14 @@ function commit(move: Move, from?: DOMRect) {
   const lines = events.map(describe).filter(Boolean) as string[];
   log.push(...lines.slice(0, 1));
   pendingLog = lines.slice(1);
+  lastMove = lines;
   if (move.type === 'play') sfx.play();
 
   const motion = !reducedMotion();
-  const changed = game.shrines.some((sh, i) => sh.phase !== prevPhases[i] || (!!sh.sealed && !prevSealed[i]));
+  const changed = game.shrines.some((sh, i) => sh.phase !== before.shrines[i].phase || (!!sh.sealed && !prevSealed[i]));
   if (motion && changed) {
     stage = {
-      phases: prevPhases,
+      before,
       hiddenSeals: new Set(game.shrines.map((sh, i) => (sh.sealed && !prevSealed[i] ? i : -1)).filter((i) => i >= 0)),
     };
   }
@@ -431,7 +455,7 @@ function revealEvents(events: GameEvent[], mover: PlayerId) {
   }
 
   const notable = events
-    .filter((e) => e.type !== 'play' && e.type !== 'draw' && e.type !== 'gameover' && e.type !== 'held')
+    .filter((e) => e.type !== 'play' && e.type !== 'draw' && e.type !== 'gameover' && !(e.type === 'held' && e.cause === 'tide'))
     .map(describe)
     .filter(Boolean) as string[];
   if (notable.length) toast(notable.join(' '));
@@ -453,7 +477,19 @@ function revealEvents(events: GameEvent[], mover: PlayerId) {
 function afterChange(delay: number) {
   if (!game || game.over || handoff) return;
   const aiTurn = isAI() && game.current === 1;
-  if (!aiTurn && canPlay(game)) return;
+  if (!aiTurn && canPlay(game)) {
+    if (!cardsToIntroduce().length) return;
+    // Let the opponent's move finish playing out first, but hold the turn
+    // meanwhile, or a quick player would never see the introduction.
+    busy = true;
+    render();
+    later(() => {
+      busy = false;
+      render();
+      introduceCards();
+    }, delay ? 1000 : 400);
+    return;
+  }
   busy = true;
   render();
   // The AI thinks in a worker while the pause plays out; whichever takes
@@ -507,6 +543,8 @@ function finishGame() {
   sigil.style.color = spirit.hue;
   $('btn-next').hidden = true;
   $('btn-share').hidden = true;
+  $('btn-again').textContent = mode !== 'voyage' ? 'New game' : w === 0 ? 'Play again' : 'Try again';
+  $('btn-title').hidden = false;
   $('end-record').textContent = '';
 
   if (isAI()) {
@@ -529,12 +567,21 @@ function finishGame() {
     if (mode === 'daily' && day) {
       // Only the day's first result counts, so a replay shares that one.
       const share = dailyCounted ? shareText(g, day, 0) : (daily[day]?.share ?? shareText(g, day, 0));
+      // The day's deal is done, so a new game means picking another mode.
+      $('btn-next').hidden = false;
+      $('btn-next').textContent = 'New game';
+      $('btn-title').hidden = true;
       $('btn-share').hidden = false;
       $('btn-share').dataset.share = share;
-      $('btn-share').textContent = dailyCounted ? 'Copy result' : "Copy today's result";
-      $('end-record').textContent = dailyCounted
-        ? 'A new Daily Tide starts tomorrow (UTC).'
-        : `Replays don't change today's result: you ${daily[day]?.verdict ?? 'played'}.`;
+      $('btn-share').textContent = dailyCounted ? 'Copy result' : 'Copy first result';
+      // A game can run past midnight UTC, when the next deal is already out.
+      const isToday = day === dayKey(new Date());
+      $('btn-again').textContent = isToday ? 'Replay' : "Play today's";
+      $('end-record').textContent = !dailyCounted
+        ? `Only your first game counts: you ${daily[day]?.verdict ?? 'played'}.`
+        : isToday
+          ? 'A new Daily Tide starts at midnight UTC.'
+          : "Today's Daily Tide is ready.";
     }
   } else {
     title = w === null ? 'A draw' : `Player ${w + 1} wins`;
@@ -543,17 +590,34 @@ function finishGame() {
 
   const taken = (p: PlayerId) => g.shrines.map((sh, i) => (sh.sealed?.winner === p ? shrineRef(i) : null)).filter(Boolean) as string[];
   let text: string;
-  if (w === null) text = 'Each side took one shrine, and the totals were equal.';
-  else if (won[0] === won[1]) text = 'Each side took one shrine, so the higher total across all shrines decided the game.';
+  if (w === null) text = 'You took the same number of shrines, and the totals were equal.';
+  else if (won[0] === won[1]) text = 'You took the same number of shrines, so the higher total across all three decided it.';
   else text = `${who(w)} took ${taken(w).join(' and ')}.`;
   $('end-title').textContent = title;
+  $('over-title').textContent = title;
+  // The way on to the next game is always the one highlighted button.
+  $('btn-again').classList.toggle('btn-primary', !!$('btn-next').hidden);
+  $('btn-over-next').textContent = nextGameButton().textContent;
   $('end-quote').textContent = quote;
   $('end-quote').hidden = !quote;
   $('end-text').textContent = text;
   later(() => {
-    ui.endgame.hidden = false;
-    ($('btn-next').hidden ? ($('btn-share').hidden ? $('btn-again') : $('btn-share')) : $('btn-next')).focus();
+    setOverlay(ui.endgame, true);
+    focusEndgame();
   }, 1500);
+}
+
+const nextGameButton = () => ($('btn-next').hidden ? $('btn-again') : $('btn-next'));
+const focusEndgame = () => nextGameButton().focus();
+
+/** Look over the finished board, with the way to a new game still in view. */
+function reviewBoard(on: boolean) {
+  $('over-bar').hidden = !on;
+  ui.hand.hidden = on;
+  ui.detail.hidden = on;
+  setOverlay(ui.endgame, !on);
+  if (on) $('btn-over-next').focus({ preventScroll: true });
+  else focusEndgame();
 }
 
 function recordLine(d: Difficulty) {
@@ -564,6 +628,28 @@ function recordLine(d: Difficulty) {
 
 // ---------------------------------------------------------------------------
 // Screens
+
+const SCREENS = [ui.title, ui.voyage, ui.game];
+/** Bottom to top, in the order they stack. */
+const OVERLAYS = [ui.handoff, ui.endgame, ui.intro, ui.rules];
+const focusBefore = new Map<HTMLElement, Element | null>();
+
+/** Open or close an overlay. Only the topmost one can be reached; everything under it is inert. */
+function setOverlay(overlay: HTMLElement, open: boolean) {
+  if (overlay.hidden === !open) return;
+  if (open) {
+    focusBefore.set(overlay, document.activeElement);
+    hideTip();
+  }
+  overlay.hidden = !open;
+  const top = OVERLAYS.filter((o) => !o.hidden).at(-1);
+  SCREENS.forEach((s) => (s.inert = !!top));
+  OVERLAYS.forEach((o) => (o.inert = o !== top));
+  if (open) return;
+  if (top === ui.endgame) focusEndgame();
+  else if (top === ui.handoff) $('btn-reveal').focus();
+  else if (!top) (focusBefore.get(overlay) as HTMLElement | null)?.focus?.({ preventScroll: true });
+}
 
 function showScreen(which: 'title' | 'voyage' | 'game') {
   ui.title.hidden = which !== 'title';
@@ -577,10 +663,26 @@ function showScreen(which: 'title' | 'voyage' | 'game') {
 function leaveGame(to: 'title' | 'voyage') {
   abandon();
   persist();
-  ui.endgame.hidden = true;
-  ui.handoff.hidden = true;
+  setOverlay(ui.endgame, false);
+  setOverlay(ui.handoff, false);
   setAmbience(false);
   showScreen(to);
+}
+
+/** What starting another game would do to the one in progress. */
+function replaceNote(saved: SavedGame): string {
+  if (forfeits(saved)) {
+    return saved.mode === 'daily'
+      ? 'You have a Daily Tide in progress. Starting any other game counts it as a loss.'
+      : 'You have a quick duel in progress. Starting any new game counts it as a loss.';
+  }
+  const what = {
+    duel: 'a quick duel',
+    daily: 'a Daily Tide',
+    hotseat: 'a two-player game',
+    voyage: `a Voyage game against ${spiritById(saved.spiritId).ref}`,
+  }[saved.mode];
+  return `You have ${what} in progress. Starting another game replaces it.`;
 }
 
 function renderTitle() {
@@ -588,17 +690,13 @@ function renderTitle() {
   const resumable = validSave(saved);
   $('btn-resume').hidden = !resumable;
   const note = $('resume-note');
-  note.hidden = !(resumable && forfeits(saved));
-  if (resumable) {
-    note.textContent =
-      saved.mode === 'daily'
-        ? 'You have a Daily Tide in progress. Starting any other game counts it as a loss.'
-        : 'You have a quick duel in progress. Starting any new game counts it as a loss.';
-  }
+  note.hidden = !resumable;
+  if (resumable) note.textContent = replaceNote(saved);
   document.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((b) => {
     const on = b.dataset.diff === settings.difficulty;
     b.classList.toggle('on', on);
     b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
   });
   const beaten = voyage.beaten.filter((id) => SPIRIT_ORDER.includes(id)).length;
   const next = nextSpirit(SPIRIT_ORDER, voyage.beaten);
@@ -610,8 +708,8 @@ function renderTitle() {
         : `${beaten} of ${SPIRITS.length} spirits beaten. Next: ${SPIRITS[next].ref}.`;
   const today = daily[dayKey(new Date())];
   $('daily-desc').textContent = today
-    ? `Today's tide: you ${today.verdict}. Replay it, or come back tomorrow.`
-    : 'The same deal for everyone, new every day (UTC).';
+    ? `You ${today.verdict} today's. Replay it for fun, or come back after midnight UTC.`
+    : 'One deal a day, the same for everyone. Your first game counts.';
   $('record').textContent = [recordLine('novice'), recordLine('oracle')].filter(Boolean).join(' ');
 }
 
@@ -636,6 +734,8 @@ function renderVoyage() {
       b.addEventListener('click', () => {
         voyageSel = i;
         renderVoyage();
+        // The list was rebuilt, so put keyboard focus back on the same stop.
+        route.querySelectorAll('button')[i].focus({ preventScroll: true });
       });
       li.append(b);
       return li;
@@ -644,6 +744,9 @@ function renderVoyage() {
 
   const sp = SPIRITS[voyageSel];
   const open = isUnlocked(SPIRIT_ORDER, voyage.beaten, voyageSel);
+  const saved = loadRaw<SavedGame>(SAVE_KEY);
+  const inProgress = validSave(saved);
+  const mine = inProgress && saved.mode === 'voyage' && saved.spiritId === sp.id;
   const panel = $('spirit-panel');
   panel.style.setProperty('--hue', sp.hue);
   panel.innerHTML = `
@@ -654,10 +757,15 @@ function renderVoyage() {
       <blockquote>“${sp.greeting}”</blockquote>
       <p class="spirit-twist">${sp.twist}</p>
       <p class="spirit-strength">${sp.difficulty === 'novice' ? 'Easy opponent.' : 'Hard opponent.'}</p>
-      <button class="btn btn-primary" id="btn-challenge" ${open ? '' : 'disabled'}>${
-        open ? `Challenge ${sp.ref}` : `Beat ${SPIRITS[voyageSel - 1].ref} first`
-      }</button>
+      <div class="spirit-actions">
+        ${mine ? '<button class="btn btn-primary" id="btn-voyage-resume">Resume game</button>' : ''}
+        <button class="btn ${mine ? 'btn-quiet' : 'btn-primary'}" id="btn-challenge" ${open ? '' : 'disabled'}>${
+          mine ? 'Start over' : open ? `Challenge ${sp.ref}` : `Beat ${SPIRITS[voyageSel - 1].ref} first`
+        }</button>
+      </div>
+      ${inProgress && !mine && open ? `<p class="spirit-note">${replaceNote(saved)}</p>` : ''}
     </div>`;
+  panel.querySelector('#btn-voyage-resume')?.addEventListener('click', resumeGame);
   panel.querySelector('#btn-challenge')?.addEventListener('click', () => startGame('voyage', { spirit: sp }));
 }
 
@@ -685,7 +793,7 @@ function buildShrines() {
         </div>
         <div class="totals"><span class="total total-top"></span><span class="total total-bottom"></span></div>
       </div>
-      <button class="side side-bottom" aria-label="Play to ${name}"></button>
+      <button class="side side-bottom" aria-label="Play to ${name}" aria-disabled="true" tabindex="-1"></button>
       <div class="seal" hidden></div>`;
     el.querySelector<HTMLButtonElement>('.side-bottom')!.addEventListener('click', () => tryPlay(i));
     el.addEventListener('pointerenter', (e) => {
@@ -702,7 +810,37 @@ function buildShrines() {
   });
 }
 
-const visualPhase = (i: number): Phase => stage?.phases[i] ?? game!.shrines[i].phase;
+const visualPhase = (i: number): Phase => (stage?.before ?? game!).shrines[i].phase;
+
+/** Why a card on the board counts as it does there, for its tooltip. Empty if it counts as printed. */
+function boardNote(id: number): string {
+  const g = game!;
+  for (let i = 0; i < g.shrines.length; i++) {
+    for (const p of [0, 1] as const) {
+      const ids = g.shrines[i].sides[p];
+      const at = ids.indexOf(id);
+      if (at < 0) continue;
+      const phase = visualPhase(i);
+      const c = card(id);
+      const value = sideValues(g, i, p, phase)[at];
+      const lanterns = ids.filter((x) => x !== id && card(x).ability === 'lantern').length;
+      if (c.ability !== 'echo' && value === (phase === 'sun' ? c.sun : c.moon)) return '';
+      return `Counts as ${value} here${lanterns ? `, with +${lanterns} from ${lanterns > 1 ? 'Lanterns' : 'Lantern'}` : ''}.`;
+    }
+  }
+  return '';
+}
+
+/** A shrine in one sentence, for screen readers. */
+function shrineSummary(g: GameState, i: number, phase: Phase): string {
+  const side = (p: PlayerId) => {
+    const values = sideValues(g, i, p, phase);
+    const cards = g.shrines[i].sides[p].map((id, k) => `${card(id).name} ${values[k]}`).join(', ');
+    return `${who(p)}: ${shrineTotals(g, i, phase)[p]}${cards ? ` (${cards})` : ''}.`;
+  };
+  const v = viewer();
+  return `${shrineName(i)}, under the ${phase}${g.shrines[i].anchored ? ', anchored' : ''}. ${side(v)} ${side(other(v))}`;
+}
 
 function syncSide(container: HTMLElement, ids: number[], values: number[], phase: Phase, slots: number) {
   const fresh: HTMLElement[] = [];
@@ -711,7 +849,7 @@ function syncSide(container: HTMLElement, ids: number[], values: number[], phase
     if (!el) {
       el = createCard(id);
       el.classList.add('no-anim');
-      el.addEventListener('pointerenter', () => showDetail(id));
+      if (card(id).ability === 'none') el.addEventListener('pointerenter', () => showDetail(id));
       boardCards.set(id, el);
       fresh.push(el);
     }
@@ -787,7 +925,8 @@ function render() {
   ui.sigilTop.innerHTML = isAI() ? spirit.sigil : '';
   ui.sigilTop.style.color = spirit.hue;
   ui.sigilTop.hidden = !isAI();
-  const twist = mode === 'voyage' && spirit.twist && spirit.id !== 'ferryman' ? spirit.twist : mode === 'daily' && day ? `Daily Tide for ${day} (UTC). Everyone gets the same deal today.` : '';
+  const twist = mode === 'voyage' && spirit.id !== 'ferryman' ? spirit.twist : mode === 'daily' && day ? `Daily Tide for ${dayName(day)}` : '';
+  $('btn-menu').title = mode === 'voyage' ? 'Back to the Voyage map' : 'Back to title';
   ui.twist.textContent = twist;
   ui.twist.hidden = !twist;
   ui.pipsTop.innerHTML = pips(won[top]);
@@ -807,6 +946,7 @@ function render() {
   // Shrines
   const legal =
     yourTurn && selected !== null ? new Set(legalMoves(g).map((m) => (m.type === 'play' ? m.shrine : -1))) : new Set<number>();
+  const tide = stage?.before ?? g;
   g.shrines.forEach((sh, i) => {
     const el = ui.shrines.children[i] as HTMLElement;
     const phase = visualPhase(i);
@@ -815,16 +955,20 @@ function render() {
     el.classList.toggle('anchored', sh.anchored);
     el.classList.toggle('sealed', !!sealed);
     el.classList.toggle('legal', legal.has(i));
-    const marked = g.tideMarker === i && !sh.sealed && !g.rules.fog;
+    const marked = tide.tideMarker === i && !g.over && !g.rules.fog;
     el.classList.toggle('marked', marked);
-    el.classList.toggle('tide-soon', marked && turnsUntilTide(g) === 1);
+    el.classList.toggle('tide-soon', marked && turnsUntilTide(tide) === 1);
     syncSide(el.querySelector('.side-top')!, sh.sides[top], sideValues(g, i, top, phase), phase, g.rules.slots);
     syncSide(el.querySelector('.side-bottom')!, sh.sides[v], sideValues(g, i, v, phase), phase, g.rules.slots);
     const totals = shrineTotals(g, i, phase);
     el.querySelector('.total-top')!.textContent = String(totals[top]);
     el.querySelector('.total-bottom')!.textContent = String(totals[v]);
     el.querySelector('.altar-sky')!.textContent = (phase === 'sun' ? 'Under the sun' : 'Under the moon') + (sh.anchored ? ', anchored' : '');
-    el.querySelector<HTMLButtonElement>('.side-bottom')!.disabled = !legal.has(i);
+    // Not `disabled`: the cards inside still need hover and taps for their tooltips.
+    const target = el.querySelector<HTMLButtonElement>('.side-bottom')!;
+    target.setAttribute('aria-disabled', String(!legal.has(i)));
+    target.tabIndex = legal.has(i) ? 0 : -1;
+    el.setAttribute('aria-label', shrineSummary(g, i, phase));
     const seal = el.querySelector<HTMLElement>('.seal')!;
     if (sealed) {
       const w = sealed.winner;
@@ -844,16 +988,19 @@ function render() {
   for (const id of boardCards.keys()) if (!onBoard.has(id)) boardCards.delete(id);
   flight = null;
 
-  renderTideLine();
-  renderHand(yourTurn);
-  renderPreview();
-  renderLog();
-
-  ui.handoff.hidden = !handoff || g.over;
   if (handoff && !g.over) {
     $('handoff-title').textContent = `${who(g.current)}, your turn`;
-    if (document.activeElement !== $('btn-reveal')) later(() => $('btn-reveal').focus(), 0);
+    $('handoff-recap').textContent = lastMove.join(' ');
+    $('handoff-recap').hidden = !lastMove.length;
   }
+  setOverlay(ui.handoff, handoff && !g.over);
+  if (handoff && !g.over && document.activeElement !== $('btn-reveal')) later(() => $('btn-reveal').focus(), 0);
+
+  renderTideLine();
+  renderHand(yourTurn);
+  pruneTip();
+  renderPreview();
+  renderLog();
 }
 
 function pips(n: number) {
@@ -861,13 +1008,14 @@ function pips(n: number) {
 }
 
 function renderTideLine() {
-  const g = game!;
+  // While a move plays out, keep announcing the flip that's about to be shown.
+  const g = game!.over ? game! : (stage?.before ?? game!);
   if (g.over) {
     ui.tideLine.textContent = '';
     return;
   }
   if (g.tideMarker === null) {
-    ui.tideLine.textContent = 'Every shrine is sealed.';
+    ui.tideLine.textContent = 'Every shrine is decided.';
     return;
   }
   const n = turnsUntilTide(g);
@@ -876,8 +1024,20 @@ function renderTideLine() {
     ui.tideLine.innerHTML = `${ICON.wave}<span>Fog hides the tide. It flips a shrine after ${whose(mover)} move.</span>`;
     return;
   }
-  const held = g.shrines[g.tideMarker].anchored ? ", but it's anchored" : '';
-  ui.tideLine.innerHTML = `${ICON.wave}<span>The tide flips ${shrineRef(g.tideMarker)} after ${whose(mover)} move${held}.</span>`;
+  const at = shrineRef(g.tideMarker);
+  const text = g.shrines[g.tideMarker].anchored
+    ? `The tide reaches ${at} after ${whose(mover)} move, but its sky is anchored.`
+    : `The tide flips ${at} after ${whose(mover)} move.`;
+  ui.tideLine.innerHTML = `${ICON.wave}<span>${text}</span>`;
+}
+
+/** Is the line under the hand on screen? Short screens have no room for it. */
+const hasDetail = () => ui.detail.offsetParent !== null;
+
+/** The line under the hand when no card is being looked at. */
+function restDetail() {
+  if (selected !== null) showDetail(selected);
+  else ui.detail.textContent = ui.game.classList.contains('your-turn') ? 'Drag a card to a shrine, or tap a card and then a shrine.' : '';
 }
 
 function renderHand(yourTurn: boolean) {
@@ -885,6 +1045,7 @@ function renderHand(yourTurn: boolean) {
   const v = viewer();
   if (handoff || (isAI() && v !== 0)) {
     ui.hand.replaceChildren();
+    ui.detail.textContent = ''; // it may describe the other player's card
     return;
   }
   const ids = g.hands[v];
@@ -903,7 +1064,7 @@ function renderHand(yourTurn: boolean) {
     b.className = 'hand-card';
     b.dataset.id = String(id);
     const c = card(id);
-    b.setAttribute('aria-label', `${idx + 1}: ${c.name}, sun ${c.sun}, moon ${c.moon}${c.ability !== 'none' ? '. ' + ABILITY_TEXT[c.ability] : ''}`);
+    b.setAttribute('aria-label', `${idx + 1}: ${c.name}${c.ability === 'echo' ? '' : `, sun ${c.sun}, moon ${c.moon}`}${c.ability !== 'none' ? '. ' + ABILITY_TEXT[c.ability] : ''}`);
     b.setAttribute('aria-pressed', String(selected === id));
     b.classList.toggle('selected', selected === id);
     b.classList.toggle('lifted', drag?.id === id && !!drag.ghost);
@@ -912,9 +1073,18 @@ function renderHand(yourTurn: boolean) {
     b.addEventListener('click', () => {
       if (suppressClick) return;
       selectCard(id);
+      if (selected === id && touching && !hasDetail() && c.ability !== 'none') showTip(id, ui.hand, { now: true, brief: true, top: true });
     });
-    b.addEventListener('pointerenter', () => showDetail(id));
-    b.addEventListener('focus', () => showDetail(id));
+    b.addEventListener('pointerenter', (e) => {
+      // With a mouse, special cards get a tooltip instead.
+      if (c.ability === 'none' || e.pointerType === 'touch') showDetail(id);
+    });
+    b.addEventListener('focus', () => {
+      if (!b.matches(':focus-visible')) return;
+      showDetail(id);
+      if (c.ability !== 'none') showTip(id, b, { now: true });
+    });
+    b.addEventListener('blur', () => tipCard() === id && !touching && hideTip());
     b.addEventListener('pointermove', (e) => tilt(b, e));
     b.addEventListener('pointerleave', () => untilt(b));
     b.addEventListener('pointerdown', (e) => beginDrag(e, id, b));
@@ -925,15 +1095,13 @@ function renderHand(yourTurn: boolean) {
   const active = document.activeElement as HTMLElement | null;
   const focusedId = active?.closest?.('.hand-card')?.getAttribute('data-id') ?? null;
   if (focusedId !== null) handFocus = true;
-  else if (active && active !== document.body) handFocus = false;
+  else if (active && active !== document.body && !active.closest('.overlay')) handFocus = false;
   ui.hand.replaceChildren(...buttons);
   if (handFocus) {
     const again = buttons.find((b) => b.dataset.id === focusedId && !b.disabled) ?? buttons.find((b) => !b.disabled);
     again?.focus({ preventScroll: true });
   }
-  if (selected !== null) showDetail(selected);
-  else if (yourTurn) ui.detail.textContent = 'Drag a card to a shrine, or tap a card and then a shrine.';
-  else ui.detail.textContent = '';
+  restDetail();
 }
 
 function tilt(b: HTMLElement, e: PointerEvent) {
@@ -970,12 +1138,7 @@ function renderPreview() {
     pv.querySelectorAll('.preview').forEach((p) => p.remove());
     el.classList.remove('previewing');
     if (selected === null || hoverShrine !== i || !el.classList.contains('legal')) return;
-    const next = applyMove(g, { type: 'play', cardId: selected, shrine: i });
-    // Under fog, preview the sky as it is now (plus this card's own Eclipse),
-    // so the preview can't reveal which shrine the tide hits next.
-    const ownFlip = next.events.some((e) => e.type === 'flip' && e.shrine === i && e.cause === 'eclipse');
-    const phase = g.rules.fog && !ownFlip ? g.shrines[i].phase : ownFlip ? flipPhase(g.shrines[i].phase) : undefined;
-    const t = next.shrines[i].sealed && !g.rules.fog ? next.shrines[i].sealed!.totals : shrineTotals(next, i, phase);
+    const t = previewTotals(g, selected, i);
     el.classList.add('previewing');
     const mk = (cls: string, val: number) => {
       const s = document.createElement('span');
@@ -1069,6 +1232,7 @@ function moveDrag(e: PointerEvent) {
     ghost.append(createCard(drag.id));
     document.body.append(ghost);
     drag.ghost = ghost;
+    hideTip();
     if (selected !== drag.id) {
       selected = drag.id;
       sfx.select();
@@ -1111,6 +1275,8 @@ function cancelDrag(e?: Event) {
   drag?.ghost?.remove();
   const had = !!drag?.ghost;
   drag = null;
+  // Touch has no hover, so a preview left behind would never go away.
+  if (had) hoverShrine = null;
   if (had && game && !ui.game.hidden) render();
 }
 
@@ -1132,11 +1298,97 @@ function tryPlay(shrine: number, from?: DOMRect) {
 }
 
 function openRules() {
-  ui.rules.hidden = false;
+  setOverlay(ui.rules, true);
   $('btn-rules-close').focus();
 }
 function closeRules() {
-  ui.rules.hidden = true;
+  setOverlay(ui.rules, false);
+  introduceCards(); // in case one was due while the rules were open
+}
+
+/** The kinds of card being introduced right now. */
+let introducing: Ability[] = [];
+
+/** One card of each special kind, in your hand or on the board, that hasn't been explained yet. */
+function cardsToIntroduce(): number[] {
+  if (!game) return [];
+  return unseenAbilities([...game.hands[viewer()], ...game.shrines.flatMap((sh) => [...sh.sides[0], ...sh.sides[1]])], seen);
+}
+
+/** The first time a special card turns up, explain it. */
+function introduceCards() {
+  if (!game || ui.game.hidden || game.over || busy || handoff || drag || game.current !== viewer()) return;
+  if (OVERLAYS.some((o) => !o.hidden)) return;
+  const inHand = game.hands[viewer()];
+  const fresh = cardsToIntroduce();
+  if (!fresh.length) return;
+  introducing = fresh.map((id) => card(id).ability);
+  $('intro-heading').textContent = fresh.length > 1 ? 'New special cards' : 'New special card';
+  const how = window.matchMedia('(hover: hover)').matches ? 'Hover over' : 'Tap';
+  const where = fresh.every((id) => inHand.includes(id)) ? 'in your hand' : fresh.some((id) => inHand.includes(id)) ? 'in your hand and on the board' : 'on the board';
+  $('intro-lede').textContent = `Just turned up ${where}. ${how} a special card at any time to see what it does.`;
+  $('intro-list').replaceChildren(
+    ...fresh.map((id) => {
+      const c = card(id);
+      const li = document.createElement('li');
+      li.innerHTML = `<div class="intro-card" aria-hidden="true"></div><div><h3>${c.name}</h3><p>${ABILITY_TEXT[c.ability]}</p><p class="intro-tip">${ABILITY_TIP[c.ability]}</p></div>`;
+      li.querySelector('.intro-card')!.append(createCard(id));
+      return li;
+    }),
+  );
+  setOverlay(ui.intro, true);
+  ui.intro.scrollTop = 0;
+  $('btn-intro-ok').focus({ preventScroll: true });
+}
+
+function closeIntro(skipRest = false) {
+  const all = CARDS.map((c) => c.ability).filter((a) => a !== 'none');
+  for (const a of skipRest ? all : introducing) seen.add(a);
+  save(SEEN_KEY, [...seen]);
+  setOverlay(ui.intro, false);
+}
+
+/** The last pointer used was a finger (Safari's click events don't say). */
+let touching = false;
+
+function initTips() {
+  let openAtPress: number | null = null;
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      touching = e.pointerType === 'touch';
+      openAtPress = tipCard();
+      hideTip();
+    },
+    true,
+  );
+  window.addEventListener('scroll', hideTip, { passive: true });
+  window.addEventListener('resize', hideTip);
+
+  const cardAt = (e: Event) => (e.target as Element).closest<HTMLElement>('.card[data-id]');
+  const tipFor = (el: HTMLElement, touch: boolean) => {
+    const id = Number(el.dataset.id);
+    const inHand = el.closest<HTMLElement>('.hand-card');
+    const note = inHand || flying.has(id) ? '' : boardNote(id);
+    if (card(id).ability === 'none' && !note) return;
+    showTip(id, inHand ?? el, { note, now: touch, brief: touch });
+  };
+  for (const zone of [ui.shrines, ui.hand]) {
+    zone.addEventListener('pointerover', (e) => {
+      const el = cardAt(e);
+      if (el && e.pointerType !== 'touch' && !drag?.ghost) tipFor(el, false);
+    });
+    zone.addEventListener('pointerout', (e) => {
+      const el = cardAt(e);
+      if (!el || e.pointerType === 'touch' || el.contains(e.relatedTarget as Node | null)) return;
+      hideTip();
+      if (!drag?.ghost) restDetail();
+    });
+  }
+  ui.shrines.addEventListener('click', (e) => {
+    const el = cardAt(e);
+    if (el?.isConnected && touching && !busy && Number(el.dataset.id) !== openAtPress) tipFor(el, true);
+  });
 }
 
 function buildRulesAbilities() {
@@ -1172,7 +1424,9 @@ function buildTitleCard() {
 function renderSoundButtons() {
   $('btn-sound').innerHTML = settings.muted ? ICON.mute : ICON.sound;
   $('btn-sound').setAttribute('aria-pressed', String(!settings.muted));
-  $('btn-ambience').innerHTML = ICON.wave;
+  const ambience = $<HTMLButtonElement>('btn-ambience');
+  ambience.innerHTML = ICON.wave;
+  ambience.disabled = settings.muted; // nothing to hear, so nothing to switch
   $('btn-ambience').classList.toggle('off', !settings.ambience || settings.muted);
   $('btn-ambience').setAttribute('aria-pressed', String(settings.ambience && !settings.muted));
 }
@@ -1192,6 +1446,7 @@ export function initApp() {
   initParticles($('particles') as HTMLCanvasElement);
   buildRulesAbilities();
   buildTitleCard();
+  initTips();
   $('btn-rules').innerHTML = ICON.book;
   $('btn-rules-close').innerHTML = ICON.close;
   renderSoundButtons();
@@ -1210,6 +1465,22 @@ export function initApp() {
       renderTitle();
     }),
   );
+  document.querySelector('.seg')!.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes((e as KeyboardEvent).key)) return;
+    e.preventDefault();
+    const next = document.querySelector<HTMLButtonElement>('[data-diff]:not(.on)')!;
+    next.click();
+    next.focus();
+  });
+  // Another tab may finish a game too. Pick its progress up, or saving here would undo it.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== null && ![RECORD_KEY, VOYAGE_KEY, DAILY_KEY, SEEN_KEY, SAVE_KEY].includes(e.key)) return;
+    loadProgress();
+    if (!ui.title.hidden) renderTitle();
+    if (!ui.voyage.hidden) renderVoyage();
+  });
+  $('btn-intro-ok').addEventListener('click', () => closeIntro());
+  $('btn-intro-skip').addEventListener('click', () => closeIntro(true));
   $('btn-rules-title').addEventListener('click', openRules);
   $('btn-rules').addEventListener('click', openRules);
   $('btn-rules-close').addEventListener('click', closeRules);
@@ -1241,14 +1512,19 @@ export function initApp() {
     else if (mode === 'daily') startDaily();
     else startGame(mode, { difficulty: mode === 'duel' ? settings.difficulty : undefined });
   });
-  $('btn-next').addEventListener('click', () => leaveGame('voyage'));
+  $('btn-next').addEventListener('click', () => leaveGame(mode === 'voyage' ? 'voyage' : 'title'));
   $('btn-share').addEventListener('click', (e) => void copyShare(e.currentTarget as HTMLElement));
-  $('btn-board').addEventListener('click', () => (ui.endgame.hidden = true));
+  $('btn-board').addEventListener('click', () => reviewBoard(true));
+  $('btn-over-result').addEventListener('click', () => reviewBoard(false));
+  $('btn-over-next').addEventListener('click', () => nextGameButton().click());
   $('btn-title').addEventListener('click', () => leaveGame('title'));
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (drag) {
+      hideTip();
+      if (!ui.intro.hidden && ui.rules.hidden) closeIntro();
+      else if (!ui.endgame.hidden && ui.rules.hidden) reviewBoard(true);
+      else if (drag) {
         cancelDrag();
         selected = null;
         render();
@@ -1259,7 +1535,7 @@ export function initApp() {
       }
       return;
     }
-    if (ui.game.hidden || !game || !ui.rules.hidden || !ui.endgame.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (ui.game.hidden || !game || OVERLAYS.some((o) => !o.hidden) || e.metaKey || e.ctrlKey || e.altKey) return;
     const n = e.key === '0' ? 10 : Number(e.key);
     if (n >= 1 && n <= 10) {
       const id = game.hands[viewer()][n - 1];

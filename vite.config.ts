@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -16,7 +16,14 @@ function serviceWorker(): Plugin {
         .map((f) => `./${f}`);
       const icons = ['./icon.svg', './favicon.ico', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
       const precache = ['./', ...files.filter((f) => f !== './index.html'), './index.html', './manifest.webmanifest', ...icons];
-      const version = createHash('sha256').update(precache.join('\n')).digest('hex').slice(0, 12);
+      // Built files have a hash in their names, but the page, icons and manifest
+      // don't. Hash their contents too, or changing only those would never
+      // reach anyone who already has the old copies cached.
+      const hash = createHash('sha256').update(precache.join('\n'));
+      const root = (path: string) => new URL(path, import.meta.url);
+      hash.update(readFileSync(root('./index.html')));
+      for (const name of readdirSync(root('./public')).sort()) hash.update(name).update(readFileSync(root(`./public/${name}`)));
+      const version = hash.digest('hex').slice(0, 12);
       const source = readFileSync(new URL('./sw.template.js', import.meta.url), 'utf8')
         .replace('__PRECACHE__', JSON.stringify([...new Set(precache)], null, 2))
         .replace('__VERSION__', version);

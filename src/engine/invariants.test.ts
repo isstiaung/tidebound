@@ -6,6 +6,7 @@ import {
   legalMoves,
   makeRng,
   newGame,
+  previewTotals,
   shrinesWon,
   shrineTotals,
   turnsUntilTide,
@@ -345,6 +346,39 @@ describe('fuzzing every rule variant', () => {
         }
       }
     }
+  }, 60_000);
+});
+
+describe('move preview', () => {
+  /** Every legal play in a batch of random games. */
+  function eachPlay(rules: Partial<Rules>, visit: (g: GameState, cardId: number, shrine: number) => void) {
+    for (let seed = 0; seed < 40; seed++) {
+      const rand = makeRng(seed);
+      let g = newGame({ seed, rules });
+      while (!g.over) {
+        const moves = legalMoves(g);
+        for (const m of moves) if (m.type === 'play') visit(g, m.cardId, m.shrine);
+        g = applyMove(g, moves.length ? moves[Math.floor(rand() * moves.length)] : { type: 'pass' });
+      }
+    }
+  }
+
+  it('shows exactly what the move will do, even when the tide undoes an Eclipse', () => {
+    for (const rules of [{}, { tideEvery: 1 }, { slots: 3 }]) {
+      eachPlay(rules, (g, cardId, shrine) => {
+        const next = applyMove(g, { type: 'play', cardId, shrine });
+        const real = next.shrines[shrine].sealed?.totals ?? shrineTotals(next, shrine);
+        expect(previewTotals(g, cardId, shrine)).toEqual(real);
+      });
+    }
+  }, 60_000);
+
+  it('gives nothing away about the tide in fog', () => {
+    eachPlay({ fog: true }, (g, cardId, shrine) => {
+      const shown = [0, 1, 2].map((tideMarker) => previewTotals({ ...g, tideMarker }, cardId, shrine));
+      expect(shown[1]).toEqual(shown[0]);
+      expect(shown[2]).toEqual(shown[0]);
+    });
   }, 60_000);
 });
 

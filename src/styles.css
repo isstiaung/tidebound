@@ -367,12 +367,6 @@ button {
   max-width: 34em;
   margin: 0 0 28px;
 }
-.title-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
 .record {
   color: var(--muted);
   font-size: 13px;
@@ -385,9 +379,6 @@ button {
     grid-template-columns: 1fr;
     justify-items: center;
     text-align: center;
-  }
-  .title-actions {
-    align-items: center;
   }
   .seg {
     align-self: center;
@@ -636,10 +627,6 @@ button {
   cursor: default;
   text-align: inherit;
 }
-.side-bottom:disabled {
-  color: inherit;
-}
-
 .slot {
   aspect-ratio: 5 / 7;
   border-radius: 8px;
@@ -808,6 +795,9 @@ button {
   .altar-sky {
     display: none;
   }
+  .shrine.anchored .altar-name::after {
+    margin-left: 3px;
+  }
   .sky {
     width: 34px;
     height: 34px;
@@ -852,18 +842,6 @@ button {
 @keyframes bob {
   50% {
     translate: -50% -3px;
-  }
-}
-
-.shrine.flash {
-  animation: flash 0.9s ease-out;
-}
-@keyframes flash {
-  0% {
-    box-shadow: 0 0 0 2px var(--pearl), 0 0 40px -4px var(--pearl);
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
   }
 }
 
@@ -959,6 +937,33 @@ button {
 }
 .detail-nums {
   color: var(--muted);
+}
+
+.over-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  min-height: 110px;
+}
+.over-bar p {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 24px;
+  color: var(--parch);
+}
+@media (max-width: 480px) {
+  .over-bar p {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}
+@media (max-height: 680px) {
+  .over-bar {
+    min-height: 0;
+    padding-top: 8px;
+  }
 }
 
 /* ---------------------------------------------------------------- toast */
@@ -1124,6 +1129,14 @@ button {
   .table {
     gap: 8px;
     padding-top: 14px;
+    /* card text can take three lines here: reserve them, so the board never shifts */
+    align-self: start;
+  }
+  .detail {
+    min-height: 4.5em;
+  }
+  .toast {
+    top: max(6px, env(safe-area-inset-top));
   }
   .player-row {
     flex-wrap: wrap;
@@ -1316,12 +1329,19 @@ button {
   .modes {
     text-align: left;
   }
+}
+@media (max-width: 360px) {
   .mode-duel {
     flex-wrap: wrap;
     padding: 0 0 12px;
   }
   .mode-duel .seg {
     margin-left: 16px;
+  }
+}
+@media (min-width: 681px) {
+  #btn-rules-title {
+    padding-left: 0;
   }
 }
 
@@ -1531,6 +1551,22 @@ button {
   color: var(--muted);
   font-size: 14px;
 }
+.spirit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.spirit-note {
+  margin: 12px 0 0;
+  max-width: 48ch;
+  color: var(--muted);
+  font-size: 13px;
+}
+.icon-btn:disabled {
+  cursor: default;
+  background: none;
+}
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1551,9 +1587,12 @@ button {
     justify-content: space-between;
     overflow-x: auto;
     gap: 8px;
+    /* room for the selected stop's glow, which scrolling would clip */
+    margin: 20px calc(-1 * var(--gutter)) 14px;
+    padding: 16px var(--gutter);
   }
   .route::before {
-    top: 26px;
+    top: 42px;
     left: 32px;
     right: 32px;
   }
@@ -1575,6 +1614,9 @@ button {
     grid-template-columns: 1fr;
     justify-items: center;
     text-align: center;
+  }
+  .spirit-actions {
+    justify-content: center;
   }
 }
 
@@ -1754,6 +1796,151 @@ button {
   }
 }
 
+/* ---------------------------------------------------------------- card tooltips and introductions */
+
+.card-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 25;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 10px 14px 11px;
+  border-radius: 12px;
+  background: #0a1626;
+  border: 1px solid rgba(244, 185, 66, 0.45);
+  box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.8);
+  font-size: 14px;
+  line-height: 1.45;
+  color: #d5deee;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s, visibility 0s 0.12s;
+}
+.card-tip.show {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.12s;
+}
+.card-tip p {
+  margin: 0;
+}
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.tip-head .icon {
+  color: var(--sun);
+  font-size: 17px;
+}
+.tip-name {
+  font-family: var(--display);
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--parch);
+}
+.tip-nums {
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.card-tip .tip-note {
+  margin-top: 3px;
+  color: var(--pearl);
+  font-weight: 500;
+}
+
+.panel-intro {
+  max-width: 500px;
+  margin: auto;
+}
+.panel .intro-lede {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.intro-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+}
+.intro-list li {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.intro-list h3 {
+  margin: 0 0 2px;
+}
+.intro-list p {
+  margin: 0;
+  color: var(--pearl);
+}
+.intro-list .intro-tip {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #b7c4dc;
+}
+.panel .handoff-recap {
+  margin: 0 0 10px;
+  color: var(--pearl);
+}
+.rules-tip {
+  margin: 0 0 14px;
+}
+/* "Got it" stays in reach when several cards arrive at once */
+.panel-intro .panel-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--gutter));
+  margin: 20px 0 -28px;
+  padding: 14px 0 20px;
+  background: linear-gradient(transparent, var(--deep) 14px);
+}
+@media (max-width: 760px), (max-height: 520px) {
+  .panel-intro {
+    padding-top: 20px;
+  }
+  .panel .intro-lede {
+    margin-bottom: 14px;
+  }
+  .intro-list {
+    gap: 14px;
+  }
+  .intro-list li {
+    grid-template-columns: 68px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .intro-list p {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .intro-list .intro-tip {
+    font-size: 13px;
+  }
+}
+/* two cards across: keep the marker clear of the first card's number badge */
+@container shrine (max-width: 250px) {
+  .tide-flag {
+    top: -13px;
+    width: 38px;
+    height: 18px;
+    font-size: 15px;
+  }
+}
+@container shrine (max-width: 100px) {
+  .shrine.anchored .altar-name {
+    font-size: 11.5px;
+  }
+}
+
 /* ---------------------------------------------------------------- drag */
 
 .hand-card {
@@ -1788,6 +1975,11 @@ button {
   :root {
     /* card width: what's left of the height after the fixed rows, over ~4.2 card heights */
     --lw: clamp(34px, calc((100dvh - 186px) / 4.2), 66px);
+  }
+  .toast {
+    top: 4px;
+    padding: 6px 14px;
+    font-size: 13px;
   }
   .game-screen .topbar {
     padding: 3px var(--gutter);

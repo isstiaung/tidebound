@@ -45,7 +45,7 @@ export type GameEvent =
   | { type: 'play'; player: PlayerId; cardId: number; shrine: number }
   | { type: 'pass'; player: PlayerId }
   | { type: 'flip'; shrine: number; to: Phase; cause: 'tide' | 'eclipse' | 'tidecall' }
-  | { type: 'held'; shrine: number }
+  | { type: 'held'; shrine: number; cause: 'tide' | 'eclipse' | 'tidecall' }
   | { type: 'anchor'; shrine: number }
   | { type: 'undertow'; shrine: number; player: PlayerId; cardId: number }
   | { type: 'draw'; player: PlayerId; extra: boolean }
@@ -185,6 +185,19 @@ export function shrineTotals(s: GameState, shrine: number, phase?: Phase): [numb
   return [sum(sideValues(s, shrine, 0, phase)), sum(sideValues(s, shrine, 1, phase))];
 }
 
+/**
+ * What a shrine's totals would be once this card is played there, including
+ * any flip the tide makes at the end of the move. Under fog the tide is a
+ * secret, so only the card's own Eclipse is counted.
+ */
+export function previewTotals(s: GameState, cardId: number, shrine: number): [number, number] {
+  const next = applyMove(s, { type: 'play', cardId, shrine });
+  if (!s.rules.fog) return next.shrines[shrine].sealed?.totals ?? shrineTotals(next, shrine);
+  const flips = next.events.some((e) => e.type === 'flip' && e.shrine === shrine && e.cause === 'eclipse');
+  const now = s.shrines[shrine].phase;
+  return shrineTotals(next, shrine, flips ? flipPhase(now) : now);
+}
+
 export function shrinesWon(s: GameState): [number, number] {
   const won: [number, number] = [0, 0];
   for (const sh of s.shrines) if (sh.sealed && sh.sealed.winner !== null) won[sh.sealed.winner]++;
@@ -266,7 +279,7 @@ function resolveAbility(s: GameState, p: PlayerId, cardId: number, shrine: numbe
         sh.phase = flipPhase(sh.phase);
         s.events.push({ type: 'flip', shrine, to: sh.phase, cause: 'eclipse' });
       } else {
-        s.events.push({ type: 'held', shrine });
+        s.events.push({ type: 'held', shrine, cause: 'eclipse' });
       }
       break;
     case 'tidecall':
@@ -305,7 +318,7 @@ function tideStep(s: GameState, cause: 'tide' | 'tidecall') {
   const sh = s.shrines[i];
   if (!sh.sealed) {
     if (sh.anchored) {
-      s.events.push({ type: 'held', shrine: i });
+      s.events.push({ type: 'held', shrine: i, cause });
     } else {
       sh.phase = flipPhase(sh.phase);
       s.events.push({ type: 'flip', shrine: i, to: sh.phase, cause });

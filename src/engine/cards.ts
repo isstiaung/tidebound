@@ -24,11 +24,24 @@ export const ABILITY_TEXT: Record<Ability, string> = {
   eclipse: "Flips this shrine's sky.",
   tidecall: 'Makes the tide flip its next shrine right now.',
   anchor: "Locks this shrine's sky for the rest of the game.",
-  undertow: "Returns your opponent's last card in this shrine to their hand (unless it's an Undertow).",
+  undertow: "Returns the last card your opponent played in this shrine to their hand, unless it's an Undertow.",
   twilight: 'Always counts its higher number.',
   lantern: 'Your other cards in this shrine get +1.',
   echo: "Counts the same as your opponent's best card in this shrine.",
   drift: 'Draw an extra card.',
+};
+
+/** Advice for the first time a player meets a special card. */
+export const ABILITY_TIP: Record<Ability, string> = {
+  none: '',
+  eclipse: 'Play it when the other sky suits your cards better. If the tide is due here too, it will flip the sky back.',
+  tidecall: 'The wave marker shows which shrine that is, unless fog is hiding it.',
+  anchor: 'Play it once the sky suits you. After that, neither the tide nor an Eclipse can change it.',
+  undertow: 'Use it against a strong card. It also reopens a place on a side that was full.',
+  twilight: 'A safe choice for a shrine whose sky keeps changing.',
+  lantern: 'The more cards you have in the shrine, the more it adds.',
+  echo: "It has no numbers of its own, so play it against a strong card. Echoes don't copy each other.",
+  drift: 'You still draw your usual card as well.',
 };
 
 // Plain cards: sun + moon always sum to 10, so strength in one sky is
