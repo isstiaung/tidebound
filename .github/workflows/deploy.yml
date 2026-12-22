@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Lets the check after the deploy tell this version from the last one.
+      - run: printf '%s' "$GITHUB_SHA" > dist/version.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -36,5 +38,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Check the live site
+        run: scripts/check-live.sh "$SITE" "$GITHUB_SHA"
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
