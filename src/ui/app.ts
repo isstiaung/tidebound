@@ -91,6 +91,7 @@ const ui = {
   endgame: $('endgame'),
   rules: $('rules'),
   intro: $('intro'),
+  spirit: $('spirit'),
 };
 
 // ---------------------------------------------------------------------------
@@ -105,7 +106,7 @@ settings.ambience = settings.ambience !== false;
 let record: WinRecord;
 let voyage: VoyageProgress;
 let daily: Record<string, DailyResult>;
-/** Special cards this player has been introduced to. */
+/** Special cards this player has been introduced to, and spirits as "spirit:id". */
 let seen: Set<string>;
 
 function loadProgress() {
@@ -249,8 +250,56 @@ function startGame(m: Mode, opts: StartOpts = {}) {
   seat = game.current;
   enterGame();
   persist();
-  if (isAI()) later(() => quip(spirit.greeting && mode === 'voyage' ? spirit.greeting : pick(spirit.quips.start)), 500);
-  afterChange(0);
+  begin(() => {
+    if (isAI()) later(() => quip(spirit.greeting && mode === 'voyage' ? spirit.greeting : pick(spirit.quips.start)), 500);
+  });
+}
+
+/** Does this game bend a rule the player should know about? */
+const hasTwist = () => mode === 'voyage' && !!spirit.tip;
+/** What to do when the spirit's introduction closes, while it's holding up the start of a game. */
+let onIntroduced: (() => void) | null = null;
+
+/** Set the game going, after introducing the spirit the first time it's faced. */
+function begin(greet?: () => void) {
+  const start = () => {
+    greet?.();
+    afterChange(0);
+  };
+  if (!hasTwist() || seen.has(`spirit:${spirit.id}`)) return start();
+  // Hold everything, or a spirit that goes first would play behind the introduction.
+  busy = true;
+  render();
+  onIntroduced = () => {
+    seen.add(`spirit:${spirit.id}`);
+    save(SEEN_KEY, [...seen]);
+    busy = false;
+    render();
+    start();
+  };
+  openSpirit();
+}
+
+function openSpirit() {
+  if (!hasTwist()) return;
+  const sigil = $('spirit-sigil');
+  sigil.innerHTML = spirit.sigil;
+  sigil.style.color = spirit.hue;
+  $('spirit-round').textContent = `Round ${SPIRIT_ORDER.indexOf(spirit.id) + 1} of ${SPIRITS.length}`;
+  $('spirit-heading').textContent = spirit.name;
+  $('spirit-rule').textContent = spirit.twist;
+  $('spirit-tip').textContent = spirit.tip;
+  $('btn-spirit-ok').textContent = onIntroduced ? 'Start' : 'Back to the game';
+  setOverlay(ui.spirit, true);
+  $('btn-spirit-ok').focus({ preventScroll: true });
+}
+
+function closeSpirit() {
+  setOverlay(ui.spirit, false);
+  const next = onIntroduced;
+  onIntroduced = null;
+  if (next) next();
+  else introduceCards(); // in case one was due meanwhile
 }
 
 /**
@@ -325,7 +374,7 @@ function resumeGame() {
   handoff = mode === 'hotseat';
   seat = game.current;
   enterGame();
-  afterChange(0);
+  begin();
 }
 
 /** Stop everything belonging to the current game (timers, animations, drags). */
@@ -340,6 +389,8 @@ function abandon() {
   ui.quip.hidden = true;
   hideTip();
   setOverlay(ui.intro, false);
+  onIntroduced = null;
+  setOverlay(ui.spirit, false);
   lastMove = [];
   selected = null;
   hoverShrine = null;
@@ -631,7 +682,7 @@ function recordLine(d: Difficulty) {
 
 const SCREENS = [ui.title, ui.voyage, ui.game];
 /** Bottom to top, in the order they stack. */
-const OVERLAYS = [ui.handoff, ui.endgame, ui.intro, ui.rules];
+const OVERLAYS = [ui.handoff, ui.endgame, ui.intro, ui.spirit, ui.rules];
 const focusBefore = new Map<HTMLElement, Element | null>();
 
 /** Open or close an overlay. Only the topmost one can be reached; everything under it is inert. */
@@ -925,7 +976,11 @@ function render() {
   ui.sigilTop.innerHTML = isAI() ? spirit.sigil : '';
   ui.sigilTop.style.color = spirit.hue;
   ui.sigilTop.hidden = !isAI();
-  const twist = mode === 'voyage' && spirit.id !== 'ferryman' ? spirit.twist : mode === 'daily' && day ? `Daily Tide for ${dayName(day)}` : '';
+  const about = $<HTMLButtonElement>('btn-spirit');
+  about.disabled = !hasTwist();
+  about.title = hasTwist() ? "See this round's rule" : '';
+  $('spirit-info').hidden = !hasTwist();
+  const twist = hasTwist() ? spirit.twist : mode === 'daily' && day ? `Daily Tide for ${dayName(day)}` : '';
   $('btn-menu').title = mode === 'voyage' ? 'Back to the Voyage map' : 'Back to title';
   ui.twist.textContent = twist;
   ui.twist.hidden = !twist;
@@ -1298,6 +1353,12 @@ function tryPlay(shrine: number, from?: DOMRect) {
 }
 
 function openRules() {
+  const round = !ui.game.hidden && hasTwist();
+  $('rules-round').hidden = !round;
+  if (round) {
+    $('rules-round-title').textContent = `This round: ${spirit.name}`;
+    $('rules-round-text').textContent = `${spirit.twist} Everything else works as below.`;
+  }
   setOverlay(ui.rules, true);
   $('btn-rules-close').focus();
 }
@@ -1479,6 +1540,9 @@ export function initApp() {
     if (!ui.title.hidden) renderTitle();
     if (!ui.voyage.hidden) renderVoyage();
   });
+  $('spirit-info').innerHTML = ICON.info;
+  $('btn-spirit').addEventListener('click', openSpirit);
+  $('btn-spirit-ok').addEventListener('click', closeSpirit);
   $('btn-intro-ok').addEventListener('click', () => closeIntro());
   $('btn-intro-skip').addEventListener('click', () => closeIntro(true));
   $('btn-rules-title').addEventListener('click', openRules);
@@ -1522,7 +1586,8 @@ export function initApp() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       hideTip();
-      if (!ui.intro.hidden && ui.rules.hidden) closeIntro();
+      if (!ui.spirit.hidden && ui.rules.hidden) closeSpirit();
+      else if (!ui.intro.hidden && ui.rules.hidden) closeIntro();
       else if (!ui.endgame.hidden && ui.rules.hidden) reviewBoard(true);
       else if (drag) {
         cancelDrag();

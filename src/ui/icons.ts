@@ -15,6 +15,7 @@ export const ICON = {
   mute: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 6M22 9l-5 6"/>'),
   book: svg('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/>'),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>', 'i-info'),
   menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
 };
 
