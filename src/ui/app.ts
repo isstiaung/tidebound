@@ -4,6 +4,7 @@ import {
   applyMove,
   canPlay,
   legalMoves,
+  mayFillBeforeTide,
   newGame,
   other,
   previewTotals,
@@ -63,6 +64,8 @@ const SEEN_KEY = 'tidebound:seen';
 const AI_DELAY = 900;
 const FLY_MS = 460;
 const SETTLE_MS = 380;
+/** How long the first of two flips on the same shrine stays up before the second. */
+const SECOND_FLIP_MS = 800;
 
 const SPIRIT_ORDER = SPIRITS.map((s) => s.id);
 
@@ -218,7 +221,7 @@ function describe(e: GameEvent): string | null {
         const side = isYou(w) ? 'your' : 'their';
         return `${who(w)} ${verb(w, 'take', 'takes')} ${shrineRef(e.shrine)} on a tie (${score}) for filling ${side} side first.`;
       }
-      return `${who(w)} ${verb(w, 'take', 'takes')} ${shrineRef(e.shrine)}, ${score}.`;
+      return `${who(w)} ${verb(w, 'take', 'takes')} ${shrineRef(e.shrine)} under the ${e.seal.phase}, ${score}.`;
     }
     case 'gameover':
       return null;
@@ -445,7 +448,10 @@ function commit(move: Move, from?: DOMRect) {
   if (move.type === 'play') sfx.play();
 
   const motion = !reducedMotion();
-  const changed = game.shrines.some((sh, i) => sh.phase !== before.shrines[i].phase || (!!sh.sealed && !prevSealed[i]));
+  // Two flips on one shrine cancel out, so show the first before the second.
+  const flips = events.filter((e) => e.type === 'flip');
+  const firstFlips = flips.filter((e, i) => flips.findIndex((f) => f.shrine === e.shrine) === i && flips.some((f, j) => j > i && f.shrine === e.shrine));
+  const changed = firstFlips.length > 0 || game.shrines.some((sh, i) => sh.phase !== before.shrines[i].phase || (!!sh.sealed && !prevSealed[i]));
   if (motion && changed) {
     stage = {
       before,
@@ -457,6 +463,18 @@ function commit(move: Move, from?: DOMRect) {
   render();
 
   const revealAt = motion && move.type === 'play' ? FLY_MS + SETTLE_MS : 0;
+  const twice = stage !== null && firstFlips.length > 0;
+  if (twice) {
+    later(() => {
+      const shrines = before.shrines.map((sh, i) => {
+        const flip = firstFlips.find((e) => e.shrine === i);
+        return flip ? { ...sh, phase: flip.to } : sh;
+      });
+      stage = { before: { ...before, shrines }, hiddenSeals: stage!.hiddenSeals };
+      render();
+      showEffects(firstFlips);
+    }, revealAt);
+  }
   later(() => {
     stage = null;
     busy = false;
@@ -467,14 +485,14 @@ function commit(move: Move, from?: DOMRect) {
     // a forced pass happens on its own without a pointless hand-off screen.
     if (mode === 'hotseat' && !game!.over && game!.current !== seat && canPlay(game!)) handoff = true;
     render();
-    revealEvents(events, mover);
+    revealEvents(events, mover, twice ? firstFlips : []);
     if (game!.over) finishGame();
     else afterChange(AI_DELAY);
-  }, revealAt);
+  }, revealAt + (twice ? SECOND_FLIP_MS : 0));
 }
 
-/** The consequences of a move, shown once the played card has landed. */
-function revealEvents(events: GameEvent[], mover: PlayerId) {
+/** Sweeps, sounds and bursts for what happened on the board. */
+function showEffects(events: GameEvent[]) {
   const v = viewer();
   let delay = 0;
   for (const e of events) {
@@ -504,6 +522,11 @@ function revealEvents(events: GameEvent[], mover: PlayerId) {
       }, (delay += 260));
     }
   }
+}
+
+/** The consequences of a move, shown once the played card has landed. */
+function revealEvents(events: GameEvent[], mover: PlayerId, shown: GameEvent[]) {
+  showEffects(events.filter((e) => !shown.includes(e)));
 
   const notable = events
     .filter((e) => e.type !== 'play' && e.type !== 'draw' && e.type !== 'gameover' && !(e.type === 'held' && e.cause === 'tide'))
@@ -1082,7 +1105,7 @@ function renderTideLine() {
   const at = shrineRef(g.tideMarker);
   const text = g.shrines[g.tideMarker].anchored
     ? `The tide reaches ${at} after ${whose(mover)} move, but its sky is anchored.`
-    : `The tide flips ${at} after ${whose(mover)} move.`;
+    : `The tide flips ${at} after ${whose(mover)} move${mayFillBeforeTide(g) ? ", unless it's full by then" : ''}.`;
   ui.tideLine.innerHTML = `${ICON.wave}<span>${text}</span>`;
 }
 

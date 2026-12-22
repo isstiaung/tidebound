@@ -39,7 +39,7 @@ Every card has a **sun number** and a **moon number**. Which one counts depends 
 1. **Two numbers, one counts.** Every card has a sun number (top) and a moon number (bottom). In a shrine, only the number for that shrine's sky counts. Cards turn so that number is on top.
 2. **Play one card a turn.** Drag it to your side of a shrine, or tap the card and then the shrine. Each side holds four cards. Then you draw.
 3. **The tide flips skies.** After you and your opponent have both moved, the tide flips the sky of the shrine with the wave marker. Then the marker moves to the next shrine.
-4. **Full shrines are decided.** When both sides of a shrine are full, its sky locks and the higher total takes the shrine. On a tie, whoever filled their side first takes it.
+4. **Full shrines are decided.** When both sides of a shrine are full, the higher total takes it. If the tide is due there on that move, it flips the sky first. On a tie, whoever filled their side first takes it.
 5. **Take two shrines to win.** If you each take one, the higher total across all three shrines wins.
 
 A plain card's two numbers always add up to 10, so a card that's strong under the sun is weak under the moon. Special cards bend the rules:
