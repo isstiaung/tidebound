@@ -59,10 +59,35 @@ function seoFiles(): Plugin {
   };
 }
 
+/** The bundled fonts, with the copyright notice embedded in each font file. */
+const FONTS = [
+  {
+    name: 'im-fell-english',
+    notice: '© 2007 Igino Marini (www.iginomarini.com)\nWith Reserved Font Names IM FELL English Roman and IM FELL English Italic',
+  },
+  { name: 'outfit', notice: 'Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)' },
+];
+
+/** The fonts' license (OFL 1.1) says it must travel with the font files, so publish it beside them. */
+function fontLicenses(): Plugin {
+  return {
+    name: 'tidebound-font-licenses',
+    apply: 'build',
+    generateBundle() {
+      for (const { name, notice } of FONTS) {
+        const text = readFileSync(new URL(`./node_modules/@fontsource/${name}/LICENSE`, import.meta.url), 'utf8');
+        // The package's own first line isn't always the real copyright holder.
+        const license = text.slice(text.indexOf('This Font Software is licensed'));
+        this.emitFile({ type: 'asset', fileName: `licenses/${name}.txt`, source: `${notice}\n\n${license}` });
+      }
+    },
+  };
+}
+
 // base: './' keeps every asset path relative, so the build works from any
 // host or sub-path (GitHub Pages, Netlify, Vercel, S3, a USB stick...).
 export default defineConfig({
   base: './',
   build: { target: 'es2022' },
-  plugins: [serviceWorker(), seoFiles()],
+  plugins: [serviceWorker(), seoFiles(), fontLicenses()],
 });
