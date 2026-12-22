@@ -41,6 +41,14 @@ describe('daily tide', () => {
     // no card names leak into the share text
     for (const id of BASE_DECK) expect(text).not.toContain(card(id).name);
   });
+
+  it('marks an abandoned Daily Tide as a loss', () => {
+    let g: GameState = newGame({ seed: 4 });
+    const rand = makeRng(4);
+    for (let i = 0; i < 3; i++) g = applyMove(g, chooseMove(g, 'novice', rand));
+    expect(g.over).toBe(false);
+    expect(shareText(g, '2026-11-08', 0, true).split('\n')[1]).toMatch(/^Lost \(left early\) 0–0 in 3 moves$/);
+  });
 });
 
 describe('voyage progress', () => {

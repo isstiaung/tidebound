@@ -24,16 +24,23 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
+    // Cache pages without their query string, so links with tracking
+    // parameters (?fbclid=..., ?utm_source=...) don't each add a copy.
+    const key = new URL(req.url);
+    key.search = '';
+    key.hash = '';
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            caches.open(CACHE).then((c) => c.put(key.href, copy));
           }
           return res;
         })
-        .catch(() => caches.match(req, { ignoreVary: true }).then((r) => r || caches.match('./index.html', { ignoreVary: true }))),
+        .catch(() =>
+          caches.match(key.href, { ignoreVary: true }).then((r) => r || caches.match('./index.html', { ignoreVary: true })),
+        ),
     );
     return;
   }

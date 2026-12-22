@@ -98,6 +98,10 @@ describe('rules', () => {
     const s1 = applyMove(s0, { type: 'play', cardId: idOf('undertow'), shrine: 0 });
     expect(s1.shrines[0].sides[1]).toEqual([plain(9)]);
     expect(s1.hands[1]).toContain(plain(2));
+    // Everyone saw it go back, so it's known to be in that hand until played.
+    expect(s1.revealed[1]).toEqual([plain(2)]);
+    const s2 = applyMove(s1, { type: 'play', cardId: plain(2), shrine: 1 });
+    expect(s2.revealed[1]).toEqual([]);
   });
 
   it('a shrine seals when both sides are full, ties go to whoever filled first', () => {

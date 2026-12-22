@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseMove, evaluate } from './ai';
+import { chooseMove, determinize, evaluate } from './ai';
 import { BASE_DECK, CARDS, reserve } from './cards';
 import {
   applyMove,
@@ -363,6 +363,18 @@ describe('AI fairness', () => {
     const a = chooseMove(base, 'oracle', makeRng(5));
     const b = chooseMove(alt, 'oracle', makeRng(5));
     expect(a).toEqual(b);
+  });
+
+  it('remembers cards an Undertow sent back to your hand', () => {
+    const s0 = board((s) => {
+      s.hands[1] = [byAbility('undertow'), plain(5)];
+      s.shrines[0].sides[0] = [plain(9)];
+    });
+    s0.current = 1;
+    const s1 = applyMove(s0, { type: 'play', cardId: byAbility('undertow'), shrine: 0 });
+    expect(s1.hands[0]).toContain(plain(9));
+    const rand = makeRng(3);
+    for (let k = 0; k < 20; k++) expect(determinize(s1, 1, rand).hands[0]).toContain(plain(9));
   });
 
   it('does not know where the tide goes in fog', () => {
