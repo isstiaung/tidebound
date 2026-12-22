@@ -11,8 +11,15 @@ export function setMuted(m: boolean) {
   }
 }
 
+// Go quiet while the page is in the background: the surf would otherwise keep playing.
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden) void ctx.suspend();
+  else if (!muted) void ctx.resume();
+});
+
 function ac(): AudioContext | null {
-  if (muted) return null;
+  if (muted || document.hidden) return null;
   try {
     ctx ??= new AudioContext();
     if (ctx.state === 'suspended') void ctx.resume();
@@ -62,10 +69,8 @@ export const sfx = {
 // Ambience: surf (filtered noise that swells like waves) under a slow pad.
 
 let ambience: { stop: () => void } | null = null;
-let ambienceWanted = false;
 
 export function setAmbience(on: boolean) {
-  ambienceWanted = on;
   if (!on || muted) {
     ambience?.stop();
     ambience = null;
@@ -134,6 +139,3 @@ export function setAmbience(on: boolean) {
   };
 }
 
-export function refreshAmbience() {
-  setAmbience(ambienceWanted);
-}

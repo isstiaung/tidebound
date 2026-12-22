@@ -122,7 +122,7 @@ export const SPIRITS: Spirit[] = [
     hue: '#c6a7ff',
     sigil: sig('<path d="M32 20v28"/><path d="M32 24c-6-12-22-14-22-2s12 12 22 6M32 24c6-12 22-14 22-2s-12 12-22 6"/><path d="M32 34c-4 6-14 10-14 16M32 34c4 6 14 10 14 16"/><circle cx="32" cy="18" r="3"/>'),
     quips: {
-      start: ['Can you see where the tide goes? I can.', 'So much light to eat.', 'The fog is lovely tonight.'],
+      start: ['Can you see where the tide goes? Nor can I. Delightful.', 'So much light to eat.', 'The fog is lovely tonight.'],
       takes: ['Delicious.', 'Another light, consumed.', 'Mmm.'],
       loses: ['Bitter.', 'That one burned.', 'Too bright.'],
       eclipse: ['Dark. Light. Dark.', 'A little snack.', 'Flutter.'],

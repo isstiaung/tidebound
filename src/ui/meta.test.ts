@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../engine/ai';
-import { BASE_DECK, card } from '../engine/cards';
+import { ABILITY_TEXT, ABILITY_TIP, BASE_DECK, card, CARDS } from '../engine/cards';
 import { applyMove, makeRng, newGame, type GameState } from '../engine/game';
-import { dailySeed, dayKey, isUnlocked, nextSpirit, seedFrom, shareText } from './meta';
+import { dailySeed, dayKey, dayName, isUnlocked, nextSpirit, seedFrom, shareText, unseenAbilities } from './meta';
 import { ORACLE, SPIRITS, spiritById, type QuipKind } from './spirits';
 import { load, loadRaw, remove, save } from './storage';
 
@@ -49,6 +49,26 @@ describe('daily tide', () => {
     expect(g.over).toBe(false);
     expect(shareText(g, '2026-11-08', 0, true).split('\n')[1]).toMatch(/^Lost \(left early\) 0–0 in 3 moves$/);
   });
+});
+
+describe('card introductions', () => {
+  const of = (ability: string) => CARDS.filter((c) => c.ability === ability).map((c) => c.id);
+
+  it('introduces each special card once, and never a plain one', () => {
+    const ids = [of('none')[0], of('eclipse')[0], of('eclipse')[1], of('echo')[0]];
+    expect(unseenAbilities(ids, new Set())).toEqual([of('eclipse')[0], of('echo')[0]]);
+    expect(unseenAbilities(ids, new Set(['eclipse']))).toEqual([of('echo')[0]]);
+    expect(unseenAbilities(ids, new Set(['eclipse', 'echo']))).toEqual([]);
+  });
+
+  it('has a rule and a tip for every special card', () => {
+    for (const c of CARDS.filter((c) => c.ability !== 'none')) {
+      expect(ABILITY_TEXT[c.ability]).not.toBe('');
+      expect(ABILITY_TIP[c.ability]).not.toBe('');
+    }
+  });
+
+  it('names a day in UTC', () => expect(dayName('2026-12-22')).toBe('December 22'));
 });
 
 describe('voyage progress', () => {

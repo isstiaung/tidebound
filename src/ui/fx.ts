@@ -12,6 +12,8 @@ export function startStarfield(canvas: HTMLCanvasElement) {
   let h = 0;
   let stars: { x: number; y: number; r: number; phase: number; speed: number }[] = [];
 
+  let skyW = 0;
+  let skyH = 0;
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = window.innerWidth;
@@ -19,6 +21,11 @@ export function startStarfield(canvas: HTMLCanvasElement) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Phones resize the page whenever the address bar slides away. Keep the
+    // same stars for that, or the whole sky would jump while scrolling.
+    if (w === skyW && Math.abs(h - skyH) < 160) return;
+    skyW = w;
+    skyH = h;
     const count = Math.round((w * h) / 9000);
     stars = Array.from({ length: count }, () => ({
       x: Math.random() * w,
@@ -34,7 +41,7 @@ export function startStarfield(canvas: HTMLCanvasElement) {
     ctx.clearRect(0, 0, w, h);
     for (const s of stars) {
       const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.phase + (t / 1000) * s.speed));
-      ctx.globalAlpha = a * (1 - s.y / h);
+      ctx.globalAlpha = a * Math.max(0, 1 - s.y / h);
       ctx.fillStyle = '#e8ecf4';
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);

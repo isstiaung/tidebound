@@ -1,5 +1,6 @@
 // Pure helpers for the Daily Tide and the Voyage. No DOM, so they're unit-tested.
 
+import { card, type Ability } from '../engine/cards';
 import type { GameState, PlayerId } from '../engine/game';
 
 /**
@@ -9,6 +10,12 @@ import type { GameState, PlayerId } from '../engine/game';
 export function dayKey(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+}
+
+/** A day key in words, e.g. "December 22". */
+export function dayName(key: string): string {
+  const d = new Date(`${key}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? key : d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
 }
 
 /** Stable 32-bit seed from a string (FNV-1a). Same day, same deal, everywhere. */
@@ -39,6 +46,16 @@ export function shareText(g: GameState, day: string, you: PlayerId = 0, forfeit 
     })
     .join(' ');
   return `Tidebound Daily Tide ${day}\n${verdict} ${won}–${lost} in ${g.turn} moves\n${row}`;
+}
+
+/** The first card of each special kind among `ids` that the player hasn't been introduced to. */
+export function unseenAbilities(ids: number[], seen: ReadonlySet<string>): number[] {
+  const found = new Map<Ability, number>();
+  for (const id of ids) {
+    const { ability } = card(id);
+    if (ability !== 'none' && !seen.has(ability) && !found.has(ability)) found.set(ability, id);
+  }
+  return [...found.values()];
 }
 
 /** Index of the first spirit not yet beaten (equals `order.length` when all are). */
