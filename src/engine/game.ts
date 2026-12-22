@@ -210,6 +210,18 @@ export function turnsUntilTide(s: GameState): number {
   return every - (s.turn % every);
 }
 
+/**
+ * Could the shrine the tide is heading for be decided on a move before the tide
+ * turns? A shrine filled on the very move the tide turns is still flipped first.
+ */
+export function mayFillBeforeTide(s: GameState): boolean {
+  if (s.tideMarker === null) return false;
+  const sides = s.shrines[s.tideMarker].sides;
+  const moves: [number, number] = [0, 0];
+  for (let k = 0, p = s.current; k < turnsUntilTide(s) - 1; k++, p = other(p)) moves[p]++;
+  return sides.every((side, p) => s.rules.slots - side.length <= moves[p]);
+}
+
 // ---------------------------------------------------------------------------
 // Moves
 
@@ -255,9 +267,11 @@ export function applyMove(prev: GameState, move: Move): GameState {
     s.events.push({ type: 'pass', player: p });
   }
 
-  checkSeals(s, false);
+  // Always in this order: the card, its ability, the tide if it's due, and
+  // only then are full shrines decided. A flip that was announced always comes.
   s.turn++;
   if (s.turn % s.rules.tideEvery === 0) tideStep(s, 'tide');
+  checkSeals(s, false);
   if (s.passes >= 2 || s.turn >= MAX_TURNS) checkSeals(s, true);
   checkGameOver(s);
   s.current = other(p);

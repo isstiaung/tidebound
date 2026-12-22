@@ -4,6 +4,7 @@ import { BASE_DECK, CARDS, reserve } from './cards';
 import {
   applyMove,
   legalMoves,
+  mayFillBeforeTide,
   makeRng,
   newGame,
   previewTotals,
@@ -346,6 +347,82 @@ describe('fuzzing every rule variant', () => {
         }
       }
     }
+  }, 60_000);
+});
+
+describe('the tide and full shrines', () => {
+  const nearlyFull = (rules: Partial<Rules>) =>
+    board((s) => {
+      s.shrines[2].sides = [
+        [plain(9), plain(8), plain(7)],
+        [plain(1), plain(2), plain(3), plain(4)],
+      ];
+      s.shrines[2].filledAt = [null, 3];
+      s.shrines[2].phase = 'moon';
+      s.tideMarker = 2;
+      s.hands[0] = [plain(9, 1)];
+    }, rules);
+
+  it('flips first, then decides, when the last card lands as the tide turns', () => {
+    const s0 = nearlyFull({ tideEvery: 1 });
+    expect(mayFillBeforeTide(s0)).toBe(false);
+    const s1 = applyMove(s0, { type: 'play', cardId: plain(9, 1), shrine: 2 });
+    expect(s1.shrines[2].sealed).toEqual({ winner: 0, totals: [33, 10], phase: 'sun' });
+    expect(s1.events.map((e) => e.type)).toEqual(['play', 'draw', 'flip', 'seal']);
+    expect(s1.tideMarker).toBe(0);
+  });
+
+  it('comes after an Eclipse too, whether or not the shrine is full', () => {
+    for (const theirs of [3, 4]) {
+      const s0 = nearlyFull({ tideEvery: 1 });
+      s0.hands[0] = [byAbility('eclipse')];
+      s0.shrines[2].sides[1] = s0.shrines[2].sides[1].slice(0, theirs);
+      const s1 = applyMove(s0, { type: 'play', cardId: s0.hands[0][0], shrine: 2 });
+      const flips = s1.events.filter((e) => e.type === 'flip');
+      expect(flips.map((e) => [e.cause, e.to])).toEqual([['eclipse', 'sun'], ['tide', 'moon']]);
+      expect(s1.shrines[2].phase).toBe('moon');
+      expect(!!s1.shrines[2].sealed).toBe(theirs === 4);
+    }
+  });
+
+  it('leaves an anchored shrine alone when the last card lands', () => {
+    const s0 = nearlyFull({ tideEvery: 1 });
+    s0.shrines[2].anchored = true;
+    const s1 = applyMove(s0, { type: 'play', cardId: plain(9, 1), shrine: 2 });
+    expect(s1.shrines[2].sealed?.phase).toBe('moon');
+  });
+
+  it('always comes when the tide is due, in every variant', () => {
+    let filled = 0;
+    let early = 0;
+    for (const rules of [{}, { tideEvery: 1 }, { slots: 3 }, { fog: true }] as Partial<Rules>[]) {
+      for (let seed = 0; seed < 150; seed++) {
+        const rand = makeRng(seed);
+        let g = newGame({ seed, rules });
+        while (!g.over) {
+          const moves = legalMoves(g);
+          const next = applyMove(g, moves.length ? moves[Math.floor(rand() * moves.length)] : { type: 'pass' });
+          const tides = next.events.filter((e) => (e.type === 'flip' || e.type === 'held') && e.cause === 'tide');
+          const seals = next.events.filter((e) => e.type === 'seal');
+          if (turnsUntilTide(g) === 1) {
+            expect(tides).toHaveLength(1);
+            if (seals.length) expect(next.events.indexOf(tides[0])).toBeLessThan(next.events.indexOf(seals[0]));
+            filled += seals.length;
+          } else {
+            expect(tides).toHaveLength(0);
+            // Decided before the tide turns: only possible where the message says so.
+            if (seals.some((e) => e.shrine === g.tideMarker)) {
+              early++;
+              expect(mayFillBeforeTide(g)).toBe(true);
+            }
+          }
+          checkInvariants(next);
+          g = next;
+        }
+      }
+    }
+    expect(filled).toBeGreaterThan(100);
+    expect(early).toBeGreaterThan(10);
   }, 60_000);
 });
 
