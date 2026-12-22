@@ -883,6 +883,33 @@ button {
   }
 }
 
+/* Narrow shrines have no room beside the score, so the verdict goes on the top
+   edge, in the place the tide marker leaves once a shrine is decided. */
+@container shrine (max-width: 230px) {
+  .shrine .seal {
+    top: -2px;
+    rotate: -4deg;
+    padding: 1px 8px;
+    border: 1.5px solid currentColor;
+    border-radius: 8px;
+    background: var(--abyss);
+    font-size: 14px;
+    line-height: 1.3;
+  }
+}
+/* Short screens: the opponent's row sits right above, so keep the stamp low and flat. */
+@media (max-height: 680px) {
+  @container shrine (max-width: 230px) {
+    .game-screen .shrine .seal {
+      top: 4px;
+      rotate: -1.5deg;
+      padding: 0 7px;
+      font-size: 12px;
+      line-height: 1.25;
+    }
+  }
+}
+
 /* ---------------------------------------------------------------- hand */
 
 .hand {
