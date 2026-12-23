@@ -666,7 +666,7 @@ function finishGame() {
   let text: string;
   if (w === null) text = 'You took the same number of shrines, and the totals were equal.';
   else if (won[0] === won[1]) text = 'You took the same number of shrines, so the higher total across all three decided it.';
-  else text = `${who(w)} took ${taken(w).join(' and ')}.`;
+  else text = `${who(w)} took ${listOf(taken(w))}.`;
   $('end-title').textContent = title;
   $('over-title').textContent = title;
   // The way on to the next game is always the one highlighted button.
@@ -731,7 +731,15 @@ function showScreen(which: 'title' | 'voyage' | 'game') {
   ui.game.hidden = which !== 'game';
   if (which !== 'game') toastEl()?.classList.remove('show');
   if (which === 'title') renderTitle();
-  if (which === 'voyage') renderVoyage();
+  if (which === 'voyage') {
+    // Open the map on the game in progress, so its Resume button is the first thing there.
+    const saved = loadRaw<SavedGame>(SAVE_KEY);
+    if (validSave(saved) && saved.mode === 'voyage') {
+      const at = SPIRIT_ORDER.indexOf(saved.spiritId);
+      if (at >= 0) voyageSel = at;
+    }
+    renderVoyage();
+  }
 }
 
 function leaveGame(to: 'title' | 'voyage') {
@@ -741,6 +749,11 @@ function leaveGame(to: 'title' | 'voyage') {
   setOverlay(ui.handoff, false);
   setAmbience(false);
   showScreen(to);
+}
+
+/** "a", "a and b", "a, b and c". */
+function listOf(items: string[]): string {
+  return items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
 /** What starting another game would do to the one in progress. */
