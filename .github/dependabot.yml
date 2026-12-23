@@ -1,0 +1,11 @@
+# The workflows name each action by commit, so they never update on their own.
+# Once a month, Dependabot opens one pull request with any newer releases.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
