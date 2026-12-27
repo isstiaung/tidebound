@@ -12,6 +12,10 @@ Every card has a **sun number** and a **moon number**. Which one counts depends 
   <img src="docs/screenshots/play.gif" alt="A card is dragged onto a shrine under the moon. It lands with its sun number on top, then turns over so its moon number counts, and the tide flips another shrine's sky." width="720">
 </p>
 
+A game against the Oracle in 46 seconds, with captions and no sound:
+
+https://github.com/user-attachments/assets/0b56b22c-e327-40e1-9a8f-60dc84ef73d5
+
 ## Ways to play
 
 - **The Voyage.** Beat five spirits in a row. Each one changes a rule:
